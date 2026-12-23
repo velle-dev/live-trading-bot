@@ -3,10 +3,10 @@
 <title>Trading bot: live prices, pretend money</title>
 <style>
 /* 1. THE PAGE ------------------------------------------------------------ */
-:root{--ac:#1fe08a}
+:root{--ac:#1fe08a;--gold:#ffc23d}
 *{box-sizing:border-box}
 body{margin:0;background:#050507;color:#f2f1f5;font:600 14px ui-monospace,Menlo,Consolas,monospace;overflow:hidden;-webkit-tap-highlight-color:transparent}
-canvas{position:fixed;inset:0;width:100%;height:100%}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 header{position:fixed;left:20px;right:20px;top:calc(18px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:16px;pointer-events:none}
 h1{margin:0;font-size:12px;font-weight:500;color:#aaa7b5}
 #bal{font-size:26px;font-weight:800;margin:4px 0;font-variant-numeric:tabular-nums}
@@ -14,11 +14,10 @@ header p{margin:4px 0 0;font-size:12px;font-weight:500;color:#aaa7b5}
 #right{text-align:right;white-space:nowrap}
 #sim{display:inline-block;padding:3px 7px;background:#f2f1f5;color:#050507;font-size:12px;font-weight:800}
 #pnl{margin-top:7px;font-variant-numeric:tabular-nums}
-#panel{position:fixed;left:16px;right:16px;top:calc(104px + env(safe-area-inset-top));height:158px;padding:0;display:block;text-align:left;background:#0b0b0f;overflow:hidden}
-#panel div{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:8px;padding:7px 9px 0;font-size:12px}
-#panel div span:last-child{color:#aaa7b5;font-weight:500}
-#mini{position:absolute;inset:26px 0 0;width:100%;height:calc(100% - 26px)}
-#panel *{pointer-events:none}
+#panel{position:fixed;left:16px;right:16px;top:calc(104px + env(safe-area-inset-top));height:164px;background:#0b0b0f;border:1px solid #302f38;overflow:hidden}
+#panel div{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;height:32px;padding-left:9px;font-size:12px;white-space:nowrap}
+#tvopen{min-height:32px;padding:0 9px;border:0;background:none;color:#aaa7b5;font-size:12px;text-decoration:underline}
+#mini{position:absolute;inset:32px 0 0;width:100%;height:calc(100% - 32px);cursor:crosshair}
 @media(min-width:900px){#panel{left:auto;right:20px;width:340px;height:230px}}
 @media(max-height:560px) and (max-width:899px){#panel{display:none}}
 select{font:inherit;min-height:44px;padding:0 6px;color:inherit;background:#0b0b0f;border:1px solid #302f38}
@@ -33,13 +32,21 @@ select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #res dd{margin:0;text-align:right}
 #res ol{list-style:none;margin:0 0 14px;padding:0;font-size:12px}
 #res li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #302f38}
-#res .row{display:flex;gap:6px}#res .row button{flex:1}
+#res .row{display:flex;gap:6px;margin-top:6px}#res .row button{flex:1}
 #tv{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0b0f;color:#f2f1f5}
 #tv[open]{display:grid;grid-template-rows:auto 1fr}
 #tv header{position:static;padding:8px 8px 8px 16px;align-items:center;pointer-events:auto}
 #tvbox{min-height:0;position:relative}
 #tvbox::before{content:'Loading TradingView';position:absolute;top:40%;left:0;right:0;text-align:center;color:#aaa7b5}
 #tvbox>div{position:relative}
+#meter{position:relative;height:6px;background:linear-gradient(90deg,#ff3b4e55,#302f38 50%,#1fe08a55)}
+#meter i{position:absolute;top:-3px;width:4px;height:12px;margin-left:-2px;background:#fff}
+#meter #goal{width:2px;margin-left:-1px;background:var(--gold)}
+#you{flex:1.4;min-width:0;font-size:12px;line-height:18px;align-self:center;font-variant-numeric:tabular-nums}
+#you b{display:block;font-size:14px}
+#buy{background:var(--gold);border-color:var(--gold);color:#050507}
+button:disabled{opacity:.45;cursor:default}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #log{margin:0;text-align:center;font-size:12px;font-weight:500;min-height:32px;line-height:16px}
 footer{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));margin:auto;max-width:520px;padding:0 16px;display:grid;gap:10px}
 footer div{display:flex;gap:6px}
@@ -53,29 +60,30 @@ button.on,#run{background:var(--ac);color:#050507;border-color:var(--ac)}
 #err{position:fixed;inset:40% 24px auto;text-align:center}
 </style></head><body>
 <canvas id="gl"></canvas><canvas id="fx"></canvas>
-<header><div><h1>Bot balance</h1><div id="bal"></div><p id="state"></p></div><div id="right"><span id="sim">PRETEND MONEY</span><div id="pnl"></div><p id="score"></p></div></header>
-<button id="panel" aria-label="Open the full TradingView chart"><div><span id="quote">Connecting</span><span>Tap for TradingView</span></div><canvas id="mini"></canvas></button>
+<header><div><h1 id="who">Bot balance</h1><div id="bal"></div><p id="state"></p></div><div id="right"><span id="sim">PRETEND MONEY</span><div id="pnl"></div><p id="score"></p></div></header>
+<div id="panel"><div><span id="quote">Connecting</span><button id="tvopen">TradingView</button></div><canvas id="mini"></canvas></div>
 <div id="big" aria-hidden="true"></div>
 <footer>
-  <p id="log" role="status"></p>
-  <div id="shapes"><button data-s="0">Candles</button><button data-s="1">Moon</button><button data-s="2">Coin</button></div>
-  <div id="controls"><select id="market" aria-label="Market"><option>BTC</option><option>ETH</option><option>SOL</option></select><button id="run">Stop bot</button><button id="open">Results</button><button id="reset">Reset</button></div>
+  <p id="log"></p><p id="sr" class="sr" role="status"></p>
+  <div id="meter" aria-hidden="true"><i id="goal"></i><i id="dot"></i></div>
+  <div><div id="you"><span><b id="ybal"></b><span id="ypnl"></span></span></div><button id="buy">Buy</button></div>
+  <div id="controls"><select id="market" aria-label="Market"><option>BTC</option><option>ETH</option><option>SOL</option></select><button id="shape">Shape</button><button id="demo">Replay</button><button id="open">Results</button></div>
 </footer>
 <dialog id="tv" aria-label="TradingView chart"><header><span id="tvname"></span><button id="close">Close</button></header><div id="tvbox"></div></dialog>
-<dialog id="res" aria-labelledby="rt"><h2 id="rt" tabindex="-1" autofocus>Test results</h2><p id="since"></p><dl id="stats"></dl><ol id="list"></ol><p>Prices are real, the money is pretend. Trades marked "away" happened while this page was closed and are worked out from one-minute price history, so treat them as close estimates.</p><div class="row"><button id="test">Test win effect</button><button id="shut">Close</button></div></dialog>
+<dialog id="res" aria-labelledby="rt"><h2 id="rt" tabindex="-1" autofocus>Test results</h2><p id="since"></p><dl id="stats"></dl><ol id="list"></ol><p>Prices are real, the money is pretend. Trades marked "away" happened while this page was closed and are worked out from one-minute price history, so treat them as close estimates.</p><div class="row"><button id="run">Stop bot</button><button id="reset">New test</button></div><div class="row"><button id="test">Test win effect</button><button id="shut">Close</button></div></dialog>
 <div id="inv"></div><div id="err" role="alert"></div>
 
 <!-- 2. THE SHAPES: this runs once per particle, on the graphics chip -->
 <script type="x-shader" id="vs">
 precision highp float;
 attribute vec4 a; attribute vec2 b;          // six random numbers, fixed for each particle
-uniform float t,from,to,mixp,shock,A,dpr,part,hold,entry,loss,wide,cy; uniform vec4 K[22]; uniform vec2 k; uniform vec3 C0,C1,C2;
+uniform float t,from,to,mixp,shock,A,dpr,part,hold,entry,loss,wide,cy,tf; uniform vec2 tp,sp; uniform vec4 K[22]; uniform vec2 k; uniform vec3 C0,C1,C2;
 varying vec3 col;
 float soft(float x){x=clamp(x,.002,.998);return .27*log(x/(1.-x));}   // random -> bell curve
 
 void shape(float id,out vec2 p,out vec3 c){
   if(id<.5){                                  // CANDLES: the bot's live prices, one glowing box each
-    float i=floor(b.x*22.), sw=sin(t*.35)*.35;
+    float i=floor(b.x*22.), sw=sin(t*.35)*.35+sp.x;
     vec4 q=K[int(i)];                                            // open, high, low, close
     float x=((i+1.-part)/22.*2.-1.)*wide, lo=min(q.x,q.w), hi=max(q.x,q.w), z=(a.z-.5)*wide*.06;
     hi=max(hi,lo+.012);
@@ -106,7 +114,7 @@ void shape(float id,out vec2 p,out vec3 c){
         else{float n=mix(1.571,-2.69,q-1.);g=vec2(cos(n)*.25,-.21+sin(n)*.21);}}
       g+=.028*sqrt(a.z)*vec2(cos(th),sin(th)); w=vec3(-g.x*side,g.y,side*.08); c=mix(C2,vec3(1.),.35)*.42;
     }
-    float y=t*.8-.4*sin(t*1.6); if(a.w>.26)c*=smoothstep(-.05,.1,side*-cos(y))*1.5;   // hide the far side
+    float y=t*.8-.4*sin(t*1.6)+sp.y; if(a.w>.26)c*=smoothstep(-.05,.1,side*-cos(y))*1.5;   // hide the far side
     w=vec3(w.x*cos(y)+w.z*sin(y),w.y,w.z*cos(y)-w.x*sin(y));
     p=w.xy*1.05/(1.+.25*w.z); c*=.85-.5*w.z;
   }
@@ -122,6 +130,7 @@ void main(){
   c=mix(c,C1*max(c.r,max(c.g,c.b)),loss*.8); p.y-=loss*.07*(.4+a.w);           // LOSS: sag and go red
   float d=length(p)+.001, tau=shock-d/2.5;    // SHOCKWAVE: time since the ring passed this particle
   if(tau>0.){p+=p/d*tau*exp(-3.1*tau)*(.8+1.5*a.w); c=mix(c,vec3(.9),exp(-2.4*tau));}
+  vec2 q=p-tp; p+=normalize(q+1e-4)*tf*.2*exp(-dot(q,q)*9.);                  // TOUCH: dots move away from your finger
   gl_Position=vec4(p*k+vec2(0.,cy),0.,1.); gl_PointSize=1.4*dpr; col=c;
 }
 </script>
@@ -175,8 +184,12 @@ function averages(){F=[];S=[];view=[];if(!bars.length)return;let f=bars[0].c,s=f
   bars.forEach((b,i)=>{const t=Math.floor(b.t/(VIEW*60))*VIEW*60;let q=view[view.length-1];if(!q||q.t!==t)view.push(q={t,o:b.o,h:b.h,l:b.l,v:0});
     q.h=Math.max(q.h,b.h);q.l=Math.min(q.l,b.l);q.c=b.c;q.v+=b.v;q.f=F[i];q.s=S[i]})}
 async function history(m,a,z){                // up to 300 one-minute candles
-  const iso=x=>new Date(x).toISOString(), res=await fetch(`${REST}/products/${m}-USD/candles?granularity=60&start=${iso(a)}&end=${iso(z)}`,{cache:'no-store'});
-  if(!res.ok)throw Error('HTTP '+res.status); return res.json();
+  const iso=x=>new Date(x).toISOString();
+  for(let k=0;;k++){
+    const res=await fetch(`${REST}/products/${m}-USD/candles?granularity=60&start=${iso(a)}&end=${iso(z)}`,{cache:'no-store'});
+    if(res.ok)return res.json(); if(res.status!==429||k>4)throw Error('HTTP '+res.status);
+    await new Promise(r=>setTimeout(r,700*(k+1)));                                           // asked too fast: wait, then try again
+  }
 }
 async function sync(){                        // the exchange's own candles, checked again every minute
   const m=mkt; if(busy===m)return; busy=m; nextSync=Date.now()+15000;
@@ -218,15 +231,16 @@ const START=10000, FEE=.001, TAKE=.04, STOP=.02;   // CHANGE ME: balance, fee ea
 const FAST=60, SLOW=240, EDGE=.001, REST_MIN=60;       // CHANGE ME: averages in minutes, how clear a trend must be, rest after selling
 let cash=START,trade=null,wins=0,losses=0,on=true,cool=0,marks=[],log=[],fees=0,seen=0,base=null,began=Date.now(),epoch=0,saved=0,lossAt=-99,lo=0,hi=1;
 const num=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const money=(x,sign)=>(x<0?'\u2212':sign?'+':'')+'$'+num(Math.abs(x)), say=t=>$('log').textContent=t;
+const money=(x,sign)=>(x<0?'\u2212':sign?'+':'')+'$'+num(Math.abs(x)), say=(t,secs=7)=>{note=t;noteTill=performance.now()+secs*1000;$('sr').textContent=t};
+let note='',noteTill=0,you={cash:START,trade:null,wins:0,losses:0};
 const worthNow=()=>cash+(trade?(bid?trade.size*bid*(1-FEE):trade.cost):0);
-function save(){saved=Date.now();try{localStorage.setItem('live-bot',JSON.stringify({mkt,cash,trade,wins,losses,on,marks,log,fees,seen,base,began}))}catch(e){}}
+function save(){saved=Date.now();try{localStorage.setItem('live-bot',JSON.stringify({mkt,cash,trade,wins,losses,on,marks,log,fees,seen,base,began,cool,you}))}catch(e){}}
 function sell(why){                           // sells at the best price a buyer is offering, minus the fee
   const got=trade.size*bid*(1-FEE), gain=got-trade.cost; cash+=got; fees+=trade.size*bid*FEE;
   log.push({m:mkt,t:Date.now(),a:trade.at,z:bid,gain,why}); log=log.slice(-500); trade=null; cool=Date.now()+REST_MIN*60000;
   marks.push({m:mkt,t:minuteNow(),p:bid,buy:false}); marks=marks.slice(-60);
   if(gain>0){wins++;win(money(gain,true))}else{losses++;lossAt=clock}
-  say(`Sold ${mkt} at $${num(bid)}, ${money(gain,true)}. ${why}.`); save();
+  say(`Bot sold ${mkt} at $${num(bid)}, ${money(gain,true)}. ${why}.`); save();
 }
 function bot(){                               // buy when the fast average is above the slow one
   const f=F[F.length-1], s=S[S.length-1];
@@ -234,8 +248,65 @@ function bot(){                               // buy when the fast average is ab
     if(move>=TAKE)sell('Hit the profit target');else if(move<=-STOP)sell('Hit the stop loss');else if(f<s)sell('Trend turned')}
   else if(Date.now()>=cool&&f>s*(1+EDGE)){
     trade={at:ask,cost:cash,size:cash*(1-FEE)/ask}; fees+=cash*FEE; cash=0; marks.push({m:mkt,t:minuteNow(),p:ask,buy:true});
-    say(`Bought ${mkt} at $${num(ask)}. Trend is up.`); save()}
+    say(`Bot bought ${mkt} at $${num(ask)}. Trend is up.`); save()}
 }
+/* YOU: your own pretend account, same prices and fees as the bot */
+const yourWorth=()=>you.cash+(you.trade?(bid?you.trade.size*bid*(1-FEE):you.trade.cost):0);
+function youTrade(){
+  if(!live||!price)return say('Wait for live prices first.');
+  if(!you.trade){you.trade={at:ask,cost:you.cash,size:you.cash*(1-FEE)/ask};you.cash=0;say(`You bought ${mkt} at $${num(ask)}.`)}
+  else{const got=you.trade.size*bid*(1-FEE),gain=got-you.trade.cost;log.push({m:mkt,t:Date.now(),a:you.trade.at,z:bid,gain,why:'You sold',you:true});log=log.slice(-500);
+    you.cash+=got;you.trade=null;if(gain>0){you.wins++;win(money(gain,true))}else{you.losses++;lossAt=clock}
+    say(`You sold ${mkt} at $${num(bid)}, ${money(gain,true)} after fees.`)}
+  save();
+}
+
+/* REPLAY: the last 7 days of real prices, sped up, on a separate account. The real test keeps running underneath. */
+let demo=null; const weeks={}, DEMO_SECS=50;
+async function startDemo(){
+  const d=demo={m:mkt,load:0,view:[],marks:[],cash:START,trade:null,wins:0,losses:0,price:0,i:0,t:0,f:0,s:0,end:0}, now=minuteNow(), from=now-7*86400; label();
+  try{
+    let L=weeks[d.m]; if(!L||now-L[L.length-1].t>1800){
+      const map=new Map(), a0=from-SLOW*300; for(let a=a0;a<now;a+=299*60){for(const[t,l,h,o,c,v]of await history(d.m,a*1000,Math.min(now,a+298*60)*1000))map.set(t,{t,o,h,l,c,v});if(demo!==d)return;d.load=(a-a0)/(now-a0)}
+      L=weeks[d.m]=[...map.values()].sort((a,b)=>a.t-b.t)}
+    const run=replay(L,from,{cash:START,trade:null,wins:0,losses:0,cool:0,fees:0,m:d.m}); let k=0;
+    d.events=new Map(); for(const p of run.pts)d.events.set(p.t,[...(d.events.get(p.t)||[]),p.buy?p:{...p,...run.done[k],t:p.t,buy:false,gain:run.done[k++].gain}]);
+    d.L=L; d.f=d.s=L[0].c; while(d.i<L.length&&L[d.i].t<from)demoMinute(d); snap=true;
+  }catch(e){console.warn('Replay:',e.message);if(demo===d){stopDemo();say('Could not load the week. Try again in a minute.')}}
+}
+function demoMinute(d){
+  const b=d.L[d.i++], t=Math.floor(b.t/3600)*3600; d.f+=(b.c-d.f)*2/(FAST+1); d.s+=(b.c-d.s)*2/(SLOW+1); d.t=b.t; d.price=b.c;
+  let q=d.view[d.view.length-1]; if(!q||q.t!==t){d.view.push(q={t,o:b.o,h:b.h,l:b.l,v:0});if(d.view.length>60)d.view.shift()}
+  q.h=Math.max(q.h,b.h);q.l=Math.min(q.l,b.l);q.c=b.c;q.v+=b.v;q.f=d.f;q.s=d.s;
+  for(const e of d.events.get(b.t)||[]){d.marks.push(e);
+    if(e.buy){d.trade={at:e.p,cost:d.cash,size:d.cash*(1-FEE)/e.p};d.cash=0;say(`Replay: bought at $${num(e.p)}.`,2)}
+    else{d.cash=d.trade.cost+e.gain;d.trade=null;if(e.gain>0){d.wins++;win(money(e.gain,true))}else{d.losses++;lossAt=clock}say(`Replay: sold at $${num(e.p)}, ${money(e.gain,true)}. ${e.why}.`,2)}}
+}
+function stepDemo(dt){
+  const d=demo; if(!d||!d.L)return;
+  if(d.end){if(clock>d.end)stopDemo();return}
+  d.acc=(d.acc||0)+dt*7*1440/DEMO_SECS; while(d.acc>=1&&d.i<d.L.length){d.acc--;demoMinute(d)}
+  if(d.i>=d.L.length){d.end=clock+8;const g=d.cash+(d.trade?d.trade.size*d.price*(1-FEE):0)-START;say(`That week: ${d.wins} won, ${d.losses} lost, ${money(g,true)}. Your real test was not touched.`,8)}
+}
+function stopDemo(){demo=null;snap=true;noteTill=0;label()}
+const scene=()=>demo&&demo.view.length?{...demo,per:60,live:true,part:(demo.t+60-demo.view[demo.view.length-1].t)/3600}
+  :{view,per:VIEW,trade,marks,price,live,m:mkt,part:view.length?(Date.now()+skew-view[view.length-1].t*1000)/(VIEW*60000):1};
+
+/* WHY: one line that always says what the bot is waiting for, and a meter to go with it */
+const pct=(x,d=2)=>(x<0?'\u2212':'+')+Math.abs(x*100).toFixed(d)+'%';
+function why(){
+  let text, at=null, goal=.5+EDGE*50; const f=F[F.length-1], s=S[S.length-1], gap=s?f/s-1:0;
+  if(demo){text=demo.L?`Replaying ${new Date(demo.t*1000).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric'})}. Real prices, sped up.`:`Loading 7 days of real prices, ${Math.round(demo.load*100)}%`;if(demo.s)at=.5+(demo.f/demo.s-1)*50}
+  else if(!live)text='Connecting to live prices.';
+  else if(!synced)text='Loading price history.';
+  else if(!on)text='The bot is stopped. You can start it in Results.';
+  else if(trade){const m=bid/trade.at-1;text=`Bot is holding ${mkt}, ${pct(m)}. Sells at ${pct(TAKE,0)}, at ${pct(-STOP,0)}, or if the trend turns.`;at=(m+STOP)/(TAKE+STOP);goal=STOP/(TAKE+STOP)}
+  else if(cool>Date.now())text=`Bot is resting until ${new Date(cool).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} after its last sale.`;
+  else{at=.5+gap*50;text=gap<0?`Not buying: ${mkt} is trending down. Trend is ${pct(gap)}, bot buys at ${pct(EDGE)}.`:`Almost: trend is ${pct(gap)}, bot buys ${mkt} at ${pct(EDGE)}.`}
+  if(performance.now()<noteTill)text=note; if($('log').textContent!==text)$('log').textContent=text;
+  $('dot').style.display=at===null?'none':'';if(at!==null)$('dot').style.left=clamp(at)*100+'%';$('goal').style.left=goal*100+'%';
+}
+
 /* CATCH-UP: replays the minutes this page was closed, using the same rules */
 function replay(list,from,st){                // list: candles in order. from: the last minute already traded
   let {cash,trade,wins,losses,cool,fees,m}=st, f=list[0].c, s=f; const done=[],pts=[];
@@ -266,22 +337,26 @@ function results(){
   const now=worthNow(), pc=x=>(x<0?'\u2212':'+')+Math.abs(x*100).toFixed(2)+'%', n=wins+losses, mins=Math.max(0,Math.floor((Date.now()-began)/60000));
   const row=(a,b)=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;return[t,d]};
   $('since').textContent=`Started ${new Date(began).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}, ${Math.floor(mins/1440)}d ${Math.floor(mins/60)%24}h ${mins%60}m ago.`;
-  $('stats').replaceChildren(...[['Bot since start',`${money(now-START,true)} (${pc(now/START-1)})`],['Finished trades',n],['Won',n?`${wins} (${Math.round(wins/n*100)}%)`:'None yet'],['Pretend fees paid',money(fees)],
+  $('stats').replaceChildren(...[['Bot since start',`${money(now-START,true)} (${pc(now/START-1)})`],['You since start',`${money(yourWorth()-START,true)} (${pc(yourWorth()/START-1)})`],['Bot trades finished',n],['Bot won',n?`${wins} (${Math.round(wins/n*100)}%)`:'None yet'],['Pretend fees paid',money(fees)],
     ...(base&&price&&base.m===mkt?[[`Bot since choosing ${mkt}`,pc(now/base.worth-1)],[`Just holding ${mkt} instead`,pc(price/base.p-1)]]:[])].flatMap(x=>row(...x)));
   $('list').replaceChildren(...log.slice(-30).reverse().map(d=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');
-    a.textContent=`${new Date(d.t).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} ${d.m}${d.away?' (away)':''}. ${d.why}`;b.textContent=money(d.gain,true);b.style.color=d.gain>0?COL[0]:COL[1];li.append(a,b);return li}));
+    a.textContent=`${new Date(d.t).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} ${d.m}${d.away?' (away)':''}. ${d.you?'':'Bot: '}${d.why}`;b.textContent=money(d.gain,true);b.style.color=d.gain>0?COL[0]:COL[1];li.append(a,b);return li}));
 }
 const shown=new Float32Array(N*4);
 function account(){
-  const worth=worthNow(), gain=worth-START, set=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
+  const d=demo&&demo.L?demo:null, worth=d?d.cash+(d.trade?d.trade.size*d.price*(1-FEE):0):worthNow(), gain=worth-START, set=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
   set('bal',money(worth)); set('pnl',money(gain,true)); $('pnl').style.color=gain<0?COL[1]:COL[0];
-  set('score',`${wins} won, ${losses} lost`);
-  set('state',!live?'No live prices, reconnecting':!on?'Bot stopped':trade?`Holding from $${num(trade.at)}`:'Waiting to buy');
-  set('quote',live?`${mkt}-USD $${num(price)}`:`${mkt}-USD offline`);
+  set('score',`${(d||{wins}).wins} won, ${(d||{losses}).losses} lost`); set('who',d?'Replay balance':'Bot balance'); set('sim',d?'REPLAY':'PRETEND MONEY');
+  const yw=yourWorth(), yg=yw-START; set('ybal','You '+money(yw)); set('ypnl',`${money(yg,true)}, ${you.wins} won, ${you.losses} lost`); $('ypnl').style.color=yg<0?COL[1]:yg>0?COL[0]:'#aaa7b5';
+  set('buy',(you.trade?'Sell ':'Buy ')+mkt); $('buy').disabled=!live||!!demo; why();
+  set('state',d?(d.trade?`Holding from $${num(d.trade.at)}`:'Waiting to buy'):!live?'No live prices, reconnecting':!on?'Bot stopped':trade?`Holding from $${num(trade.at)}`:'Waiting to buy');
+  if(!scrub)set('quote',d?`${d.m}-USD $${num(d.price)}`:live?`${mkt}-USD $${num(price)}`:`${mkt}-USD offline`); $('tvopen').style.visibility=scrub?'hidden':'';
 }
 
 /* THE SMALL CHART: same candles the bot reads, plus its averages, buys and sells */
+let scrub=null;
 function chart(){
+  const {view,per,trade,marks,price,live,m:mkt}=scene();
   const c=$('mini'), W=c.clientWidth, H=c.clientHeight; if(!W||!H)return;
   const g=c.getContext('2d'), R=Math.min(devicePixelRatio||1,2); if(c.width!==Math.round(W*R)||c.height!==Math.round(H*R)){c.width=Math.round(W*R);c.height=Math.round(H*R)}
   g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);g.font='500 10px ui-monospace,Menlo,Consolas,monospace';g.textBaseline='middle';
@@ -296,18 +371,21 @@ function chart(){
   V.forEach((b,i)=>{const col=b.c>=b.o?COL[0]:COL[1], x=X(i);g.fillStyle=col;
     g.globalAlpha=.25;g.fillRect(x-w*.36,ph-b.v/vmax*ph*.2,w*.72,b.v/vmax*ph*.2);g.globalAlpha=1;
     g.fillRect(x-.5,Y(b.h),1,Y(b.l)-Y(b.h));g.fillRect(x-w*.36,Y(Math.max(b.o,b.c)),w*.72,Math.max(1,Math.abs(Y(b.o)-Y(b.c))));
-    if(b.t%3600===0&&x>18&&x<W-axis-12){g.fillStyle='#aaa7b5';g.textAlign='center';g.fillText(new Date(b.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),x,ph+8);g.textAlign='left'}});
+    const day=new Date(b.t*1000);if((per>5?day.getHours()===0:b.t%3600===0)&&x>18&&x<W-axis-12){g.fillStyle='#aaa7b5';g.textAlign='center';g.fillText(per>5?day.toLocaleDateString([],{weekday:'short',day:'numeric'}):day.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),x,ph+8);g.textAlign='left'}});
   for(const[L,col]of[['f',COL[2]],['s','#7aa7ff']]){g.strokeStyle=col;g.beginPath();V.forEach((b,i)=>g.lineTo(X(i),Y(b[L])));g.stroke()}
   if(trade&&trade.at>a&&trade.at<z){g.strokeStyle=COL[2];g.setLineDash([3,3]);g.beginPath();g.moveTo(0,Y(trade.at));g.lineTo(W-axis,Y(trade.at));g.stroke();g.setLineDash([])}
-  for(const m of marks){const i=V.findIndex(b=>m.t>=b.t&&m.t<b.t+VIEW*60);if(m.m!==mkt||i<0)continue;const d=m.buy?1:-1,x=X(i),y=m.buy?Y(V[i].l)+3:Y(V[i].h)-3;
+  for(const m of marks){const i=V.findIndex(b=>m.t>=b.t&&m.t<b.t+per*60);if(m.m!==mkt||i<0)continue;const d=m.buy?1:-1,x=X(i),y=m.buy?Y(V[i].l)+3:Y(V[i].h)-3;
     g.fillStyle='#fff';g.beginPath();g.moveTo(x,y);g.lineTo(x-4,y+d*7);g.lineTo(x+4,y+d*7);g.fill()}
   const last=V[n-1], y=Math.max(8,Math.min(ph-8,Y(last.c)));g.fillStyle=!live?'#77747f':last.c>=last.o?COL[0]:COL[1];g.fillRect(W-axis+1,y-8,axis-1,16);g.fillStyle='#050507';g.fillText(num(last.c),W-axis+5,y+.5);
+  if(scrub!==null){const i=Math.max(0,Math.min(n-1,Math.round(n-.5-(W-axis-scrub)/w))), b=V[i], sh=v=>v>=1000?Math.round(v).toLocaleString('en-US'):v.toFixed(2);
+    g.strokeStyle='#fff8';g.beginPath();g.moveTo(X(i),0);g.lineTo(X(i),ph);g.stroke();
+    $('quote').textContent=`${new Date(b.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})} O ${sh(b.o)} H ${sh(b.h)} L ${sh(b.l)} C ${sh(b.c)}`}
 }
 
 /* 5. STATE: everything on screen is worked out from these few numbers */
 let drawn=-9,room=400,mid=300,wideRoom=999,clock=0,from=0,to=0,next=0,mixp=1,winAt=-99,sparks=[],dpr=1;
 function show(s){next=s;paint()}              // a tap during a morph waits its turn, so nothing jumps
-function paint(){document.documentElement.style.setProperty('--ac',ACCENT[next]);document.querySelectorAll('[data-s]').forEach(b=>{const on=+b.dataset.s===next;b.className=on?'on':'';b.setAttribute('aria-pressed',on)})}
+function paint(){document.documentElement.style.setProperty('--ac',ACCENT[next]);$('shape').textContent=['Candles','Moon','Coin'][next];$('shape').setAttribute('aria-label','Shape: '+['Candles','Moon','Coin'][next]+'. Tap to change')}
 function win(text){
   winAt=clock;$('big').style.fontSize=`min(${Math.min(15,140/text.length)}vw,170px)`;$('big').replaceChildren(...[...text].map(c=>{const e=document.createElement('span');e.textContent=c===' '?'\u00a0':c;return e}));
   sparks=Array.from({length:40},()=>({t:clock+.5+Math.random()*.5,x:.25+Math.random()*.5,y:.3+Math.random()*.4}));
@@ -319,13 +397,25 @@ function layout(){                            // the sculpture sits between the 
 }
 addEventListener('resize',layout);
 
+/* TOUCH: push the dots, drag to turn the shape */
+const touch={x:0,y:0,on:false,drag:false,f:0,tilt:0,spin:0,v:0};
+$('fx').onpointerdown=e=>{touch.on=touch.drag=true;touch.x=e.clientX;touch.y=e.clientY;touch.v=0;$('fx').setPointerCapture(e.pointerId)};
+$('fx').onpointermove=e=>{const dx=e.clientX-touch.x;touch.x=e.clientX;touch.y=e.clientY;
+  if(touch.drag){touch.tilt=Math.max(-1.1,Math.min(1.1,touch.tilt+dx*.006));touch.spin+=dx*.012;touch.v=dx*.5}else touch.on=e.pointerType==='mouse'};
+$('fx').onpointerup=$('fx').onpointercancel=e=>{touch.drag=false;if(e.pointerType!=='mouse')touch.on=false};
+$('fx').onpointerleave=()=>{if(!touch.drag)touch.on=false};
+const read=e=>{scrub=e.clientX-$('mini').getBoundingClientRect().left};
+$('mini').onpointerdown=e=>{$('mini').setPointerCapture(e.pointerId);read(e)};
+$('mini').onpointermove=e=>{if(e.pointerType==='mouse'||scrub!==null)read(e)};
+$('mini').onpointerup=e=>{if(e.pointerType!=='mouse')scrub=null};$('mini').onpointerleave=$('mini').onpointercancel=()=>{scrub=null};
+
 /* 6. EVERY FRAME */
 const clamp=x=>Math.max(0,Math.min(1,x));
 function frame(dt){
   clock+=dt; mixp=Math.min(1,mixp+dt/1.35); if(mixp>=1&&next!==to){from=to;to=next;mixp=0}
   // the newest candles, scaled to fill the space
-  account(); if(clock-drawn>.25||clock<drawn){drawn=clock;chart()}
-  const V=view.slice(-N), ease=snap?1:1-Math.exp(-dt*6), part=V.length?clamp((Date.now()+skew-V[V.length-1].t*1000)/(VIEW*60000)):1;
+  stepDemo(dt); account(); if(scrub!==null||clock-drawn>(demo?.06:.25)||clock<drawn){drawn=clock;chart()}
+  const sc=scene(), V=sc.view.slice(-N), ease=snap?1:1-Math.exp(-dt*6), part=clamp(sc.part), trade=sc.trade;
   let y=v=>0;
   if(V.length){const l=Math.min(...V.map(b=>b.l)), h=Math.max(...V.map(b=>b.h)), g=Math.max(0,h*.0004-(h-l))/2;
     lo+=(l-g-lo)*ease;hi+=(h+g-hi)*ease;snap=false; y=v=>((v-lo)/(hi-lo)*2-1)*.72;
@@ -339,6 +429,8 @@ function frame(dt){
   if(ready){
     gl.viewport(0,0,$('gl').width,$('gl').height);gl.clear(gl.COLOR_BUFFER_BIT);
     u('t',clock);u('from',from);u('to',to);u('mixp',mixp);u('shock',age<6?age:-1);u('A',W/2/unit);u('dpr',dpr);u('k',unit/(W/2),unit/(H/2));
+    touch.f+=((touch.on?1:0)-touch.f)*(1-Math.exp(-dt*9)); if(!touch.drag){touch.tilt*=Math.exp(-dt*1.2);touch.spin+=touch.v*dt;touch.v*=Math.exp(-dt*1.5)}
+    u('tp',(touch.x-W/2)/unit,(mid-touch.y)/unit);u('tf',touch.f);u('sp',touch.tilt,touch.spin);
     u('part',part);u('hold',trade&&Math.abs(ey)<1?1:0);u('entry',ey);u('wide',Math.min(1.376,W/2/unit*.86,wideRoom/unit));u('cy',1-2*mid/H);u('loss',Math.exp(-(clock-lossAt)*2.2)*clamp((clock-lossAt)*12));
     gl.uniform4fv(gl.getUniformLocation(prog,'K'),shown);
     gl.drawArrays(gl.POINTS,0,COUNT);
@@ -355,17 +447,19 @@ function frame(dt){
   // the white flip, only on the coin, and never for people who ask for less motion
   const f=!CALM&&to===2&&age<3?clamp(age/.5)*clamp((2.8-age)/.5):0;$('inv').style.clipPath=`circle(${f*110}vmax at 50% 50%)`;
 }
-$('shapes').onclick=e=>{if(e.target.dataset.s)show(+e.target.dataset.s)};
-const label=()=>{$('run').textContent=on?'Stop bot':'Start bot';$('market').value=mkt};
-const stuck=()=>trade&&!live&&(say('Cannot sell until live prices are back.'),true);   // never sell at an old price
-$('run').onclick=()=>{if(on&&stuck())return;on=!on;epoch++;seen=0;if(!on&&trade)sell('Bot stopped');else say(on?'Watching for an uptrend.':'Bot stopped.');label();save()};
-$('market').onchange=()=>{if(stuck())return label();if(trade)sell('Changed market');mkt=$('market').value;epoch++;seen=0;base=null;bars=[];F=[];S=[];price=bid=ask=0;snap=true;cool=0;tries=0;nextTry=Date.now()+6000;connect();save()};
+$('shape').onclick=()=>show((next+1)%3);
+$('buy').onclick=youTrade;
+$('demo').onclick=()=>demo?stopDemo():startDemo();
+const label=()=>{$('run').textContent=on?'Stop bot':'Start bot';$('market').value=mkt;$('demo').textContent=demo?'Stop':'Replay'};
+const stuck=()=>(trade||you.trade)&&!live&&(say('Cannot sell until live prices are back.'),true);   // never sell at an old price
+$('run').onclick=()=>{if(on&&trade&&!live)return stuck();on=!on;epoch++;seen=0;if(!on&&trade)sell('Bot stopped');else say(on?'Watching for an uptrend.':'Bot stopped.');label();save();results()};
+$('market').onchange=()=>{if(stuck())return label();if(demo)stopDemo();if(you.trade)youTrade();if(trade)sell('Changed market');mkt=$('market').value;epoch++;seen=0;base=null;bars=[];F=[];S=[];price=bid=ask=0;snap=true;cool=0;tries=0;nextTry=Date.now()+6000;connect();save()};
 $('open').onclick=()=>{results();$('res').showModal();$('res').scrollTop=0};$('shut').onclick=()=>$('res').close();
 $('test').onclick=()=>{$('res').close();win('+$420.16');say('Test only. Balance not changed.')};
 let sure=0;$('reset').onclick=()=>{
-  if(Date.now()>sure){sure=Date.now()+3000;$('reset').textContent='Sure?';setTimeout(()=>$('reset').textContent='Reset',3000);return}
-  sure=0;$('reset').textContent='Reset';cash=START;trade=null;wins=losses=fees=seen=0;marks=[];log=[];base=null;began=Date.now();epoch++;cool=0;say('New test started with $10,000 of pretend money.');save()};
-$('panel').onclick=()=>{                      // TradingView's own chart, loaded only when asked for
+  if(Date.now()>sure){sure=Date.now()+3000;$('reset').textContent='Sure?';setTimeout(()=>$('reset').textContent='New test',3000);return}
+  sure=0;$('reset').textContent='New test';cash=START;you={cash:START,trade:null,wins:0,losses:0};trade=null;wins=losses=fees=seen=0;marks=[];log=[];base=null;began=Date.now();epoch++;cool=0;say('New test started with $10,000 of pretend money each.');save();results()};
+$('tvopen').onclick=()=>{                      // TradingView's own chart, loaded only when asked for
   $('tvname').textContent=mkt+'-USD on TradingView';$('tv').showModal();
   const box=document.createElement('div'),s=document.createElement('script');box.className='tradingview-widget-container';box.style.cssText='height:100%;width:100%';
   box.innerHTML='<div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>';
@@ -375,8 +469,8 @@ $('panel').onclick=()=>{                      // TradingView's own chart, loaded
   box.append(s);$('tvbox').replaceChildren(box);
 };
 $('close').onclick=()=>$('tv').close();$('tv').onclose=()=>$('tvbox').replaceChildren();
-try{const o=JSON.parse(localStorage.getItem('live-bot'));if(o&&['BTC','ETH','SOL'].includes(o.mkt))({mkt,cash,trade,wins,losses,on,marks,log=[],fees=0,seen=0,base=null,began=Date.now()}=o)}catch(e){}
-say(trade?`Still holding ${mkt} from $${num(trade.at)}.`:on?'Watching for an uptrend.':'Bot stopped.');label();layout();
+try{const o=JSON.parse(localStorage.getItem('live-bot'));if(o&&['BTC','ETH','SOL'].includes(o.mkt))({mkt,cash,trade,wins,losses,on,marks,log=[],fees=0,seen=0,base=null,began=Date.now(),cool=0,you=you}=o)}catch(e){}
+say('Drag the shape to spin it. Tap Buy to trade against the bot.',6);label();layout();
 addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else watch()});
 watch();setInterval(watch,2000);setInterval(()=>{if(live)sync()},60000);
 paint();
