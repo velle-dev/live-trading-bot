@@ -73,13 +73,13 @@ button.on,#run{background:var(--ac);color:#050507;border-color:var(--ac)}
 <script type="x-shader" id="vs">
 precision highp float;
 attribute vec4 a; attribute vec2 b;          // six random numbers, fixed for each particle
-uniform float t,from,to,mixp,shock,A,dpr,part,hold,entry,loss,wide,cy,tf; uniform vec2 tp,sp; uniform vec4 K[22]; uniform vec2 k; uniform vec3 C0,C1,C2;
+uniform float t,from,to,mixp,shock,A,dpr,part,hold,entry,loss,wide,cy; uniform vec3 zm; uniform vec4 K[22]; uniform vec2 k; uniform vec3 C0,C1,C2;
 varying vec3 col;
 float soft(float x){x=clamp(x,.002,.998);return .27*log(x/(1.-x));}   // random -> bell curve
 
 void shape(float id,out vec2 p,out vec3 c){
   if(id<.5){                                  // CANDLES: the bot's live prices, one glowing box each
-    float i=floor(b.x*22.), sw=sin(t*.35)*.35+sp.x;
+    float i=floor(b.x*22.), sw=sin(t*.35)*.35;
     vec4 q=K[int(i)];                                            // open, high, low, close
     float x=((i+1.-part)/22.*2.-1.)*wide, lo=min(q.x,q.w), hi=max(q.x,q.w), z=(a.z-.5)*wide*.06;
     hi=max(hi,lo+.012);
@@ -110,7 +110,7 @@ void shape(float id,out vec2 p,out vec3 c){
         else{float n=mix(1.571,-2.69,q-1.);g=vec2(cos(n)*.25,-.21+sin(n)*.21);}}
       g+=.028*sqrt(a.z)*vec2(cos(th),sin(th)); w=vec3(-g.x*side,g.y,side*.08); c=mix(C2,vec3(1.),.35)*.42;
     }
-    float y=t*.8-.4*sin(t*1.6)+sp.y; if(a.w>.26)c*=smoothstep(-.05,.1,side*-cos(y))*1.5;   // hide the far side
+    float y=t*.8-.4*sin(t*1.6); if(a.w>.26)c*=smoothstep(-.05,.1,side*-cos(y))*1.5;   // hide the far side
     w=vec3(w.x*cos(y)+w.z*sin(y),w.y,w.z*cos(y)-w.x*sin(y));
     p=w.xy*1.05/(1.+.25*w.z); c*=.85-.5*w.z;
   }
@@ -126,8 +126,8 @@ void main(){
   c=mix(c,C1*max(c.r,max(c.g,c.b)),loss*.8); p.y-=loss*.07*(.4+a.w);           // LOSS: sag and go red
   float d=length(p)+.001, tau=shock-d/2.5;    // SHOCKWAVE: time since the ring passed this particle
   if(tau>0.){p+=p/d*tau*exp(-3.1*tau)*(.8+1.5*a.w); c=mix(c,vec3(.9),exp(-2.4*tau));}
-  vec2 q=p-tp; p+=normalize(q+1e-4)*tf*.2*exp(-dot(q,q)*9.);                  // TOUCH: dots move away from your finger
-  gl_Position=vec4(p*k+vec2(0.,cy),0.,1.); gl_PointSize=1.4*dpr; col=c;
+  p=(p-zm.xy)*zm.z;                            // ZOOM: where you are looking, and how close
+  gl_Position=vec4(p*k+vec2(0.,cy),0.,1.); gl_PointSize=1.4*dpr*sqrt(zm.z); col=c;
 }
 </script>
 <script type="x-shader" id="fs">
@@ -370,14 +370,14 @@ function account(){
 }
 
 /* THE SMALL CHART: same candles the bot reads, plus its averages, buys and sells */
-let scrub=null;
+let scrub=null,span=50;                       // span: how many candles the small chart shows
 function chart(){
   const {view,per,trade,marks,price,live,m:mkt}=scene();
   const c=$('mini'), W=c.clientWidth, H=c.clientHeight; if(!W||!H)return;
   const g=c.getContext('2d'), R=Math.min(devicePixelRatio||1,2); if(c.width!==Math.round(W*R)||c.height!==Math.round(H*R)){c.width=Math.round(W*R);c.height=Math.round(H*R)}
   g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);g.font='500 10px ui-monospace,Menlo,Consolas,monospace';g.textBaseline='middle';
-  const n=Math.min(50,view.length); if(!n){g.fillStyle='#aaa7b5';g.fillText('Loading prices',9,H/2);return}
-  const V=view.slice(-n), axis=62, foot=15, w=(W-axis)/50, ph=H-foot;
+  const n=Math.min(Math.round(span),view.length); if(!n){g.fillStyle='#aaa7b5';g.fillText('Loading prices',9,H/2);return}
+  const V=view.slice(-n), axis=62, foot=15, w=(W-axis)/Math.round(span), ph=H-foot;
   let a=Math.min(...V.map(b=>b.l)), z=Math.max(...V.map(b=>b.h)); const pad=(z-a||z*.0002)*.12; a-=pad*2;z+=pad;
   const X=i=>W-axis-(n-i-.5)*w, Y=v=>(z-v)/(z-a)*ph;
   const raw=(z-a)/5, mag=10**Math.floor(Math.log10(raw)), step=[1,2,5,10].find(k=>k*mag>=raw)*mag;
@@ -387,7 +387,7 @@ function chart(){
   V.forEach((b,i)=>{const col=b.c>=b.o?COL[0]:COL[1], x=X(i);g.fillStyle=col;
     g.globalAlpha=.25;g.fillRect(x-w*.36,ph-b.v/vmax*ph*.2,w*.72,b.v/vmax*ph*.2);g.globalAlpha=1;
     g.fillRect(x-.5,Y(b.h),1,Y(b.l)-Y(b.h));g.fillRect(x-w*.36,Y(Math.max(b.o,b.c)),w*.72,Math.max(1,Math.abs(Y(b.o)-Y(b.c))));
-    const day=new Date(b.t*1000);if((per>5?day.getHours()===0:b.t%3600===0)&&x>18&&x<W-axis-12){g.fillStyle='#aaa7b5';g.textAlign='center';g.fillText(per>5?day.toLocaleDateString([],{weekday:'short',day:'numeric'}):day.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),x,ph+8);g.textAlign='left'}});
+    const day=new Date(b.t*1000);if((per>5?day.getHours()===0:b.t%(span>90?14400:span<25?1800:3600)===0)&&x>18&&x<W-axis-12){g.fillStyle='#aaa7b5';g.textAlign='center';g.fillText(per>5?day.toLocaleDateString([],{weekday:'short',day:'numeric'}):day.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),x,ph+8);g.textAlign='left'}});
   for(const[L,col]of[['f',COL[2]],['s','#7aa7ff']]){g.strokeStyle=col;g.beginPath();V.forEach((b,i)=>g.lineTo(X(i),Y(b[L])));g.stroke()}
   if(trade&&trade.at>a&&trade.at<z){g.strokeStyle=COL[2];g.setLineDash([3,3]);g.beginPath();g.moveTo(0,Y(trade.at));g.lineTo(W-axis,Y(trade.at));g.stroke();g.setLineDash([])}
   for(const m of marks){const i=V.findIndex(b=>m.t>=b.t&&m.t<b.t+per*60);if(m.m!==mkt||i<0)continue;const d=m.buy?1:-1,x=X(i),y=m.buy?Y(V[i].l)+3:Y(V[i].h)-3;
@@ -413,17 +413,35 @@ function layout(){                            // the sculpture sits between the 
 }
 addEventListener('resize',layout);
 
-/* TOUCH: push the dots, drag to turn the shape */
-const touch={x:0,y:0,on:false,drag:false,f:0,tilt:0,spin:0,v:0};
-$('fx').onpointerdown=e=>{touch.on=touch.drag=true;touch.x=e.clientX;touch.y=e.clientY;touch.v=0;$('fx').setPointerCapture(e.pointerId)};
-$('fx').onpointermove=e=>{const dx=e.clientX-touch.x;touch.x=e.clientX;touch.y=e.clientY;
-  if(touch.drag){touch.tilt=Math.max(-1.1,Math.min(1.1,touch.tilt+dx*.006));touch.spin+=dx*.012;touch.v=dx*.5}else touch.on=e.pointerType==='mouse'};
-$('fx').onpointerup=$('fx').onpointercancel=e=>{touch.drag=false;if(e.pointerType!=='mouse')touch.on=false};
-$('fx').onpointerleave=()=>{if(!touch.drag)touch.on=false};
+/* ZOOM: pinch or scroll to zoom, drag to move around once zoomed in, double-tap to reset */
+const zoom={x:0,y:0,z:1}, fingers=new Map(); let lastTap=0,moved=0;
+const unitNow=()=>Math.min(innerWidth/2,room/1.9);
+function zoomAt(px,py,by){                    // the spot under your finger or mouse stays put
+  const u=unitNow(), X=(px-innerWidth/2)/u, Y=(mid-py)/u, z=Math.max(1,Math.min(10,zoom.z*by));
+  zoom.x+=X/zoom.z-X/z; zoom.y+=Y/zoom.z-Y/z; zoom.z=z; keepIn();
+}
+function keepIn(){const w=(innerWidth/2/unitNow())*(1-1/zoom.z), h=1-1/zoom.z; zoom.x=Math.max(-w,Math.min(w,zoom.x)); zoom.y=Math.max(-h,Math.min(h,zoom.y))}
+const spread=()=>{const[a,b]=[...fingers.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+$('fx').onwheel=e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*.004))};
+$('fx').onpointerdown=e=>{if(!fingers.size)moved=0;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});$('fx').setPointerCapture(e.pointerId)};
+$('fx').onpointermove=e=>{
+  const f=fingers.get(e.pointerId); if(!f)return; const was=fingers.size===2?spread():{d:1,x:f.x,y:f.y};
+  moved+=Math.abs(e.clientX-f.x)+Math.abs(e.clientY-f.y); f.x=e.clientX; f.y=e.clientY;
+  const now=fingers.size===2?spread():{d:1,x:f.x,y:f.y}, u=unitNow()*zoom.z;
+  zoom.x-=(now.x-was.x)/u; zoom.y+=(now.y-was.y)/u; zoomAt(now.x,now.y,now.d/was.d);
+};
+$('fx').onpointerup=e=>{if(fingers.size===1&&moved<8){const n=performance.now();if(n-lastTap<350){zoom.x=zoom.y=0;zoom.z=1;lastTap=0}else lastTap=n}if(fingers.size>1)moved=99;fingers.delete(e.pointerId)};
+$('fx').onpointercancel=e=>fingers.delete(e.pointerId);
 const read=e=>{scrub=e.clientX-$('mini').getBoundingClientRect().left};
-$('mini').onpointerdown=e=>{$('mini').setPointerCapture(e.pointerId);read(e)};
-$('mini').onpointermove=e=>{if(e.pointerType==='mouse'||scrub!==null)read(e)};
-$('mini').onpointerup=e=>{if(e.pointerType!=='mouse')scrub=null};$('mini').onpointerleave=$('mini').onpointercancel=()=>{scrub=null};
+const tips=new Map(), gapX=()=>{const[a,b]=[...tips.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
+const setSpan=v=>{span=Math.max(12,Math.min(200,v));drawn=-9};
+$('mini').onwheel=e=>{e.preventDefault();setSpan(span*Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*.004))};
+$('mini').onpointerdown=e=>{tips.set(e.pointerId,{x:e.clientX,y:e.clientY});$('mini').setPointerCapture(e.pointerId);if(tips.size>1)scrub=null;else read(e)};
+$('mini').onpointermove=e=>{const f=tips.get(e.pointerId);
+  if(tips.size===2&&f){const was=gapX();f.x=e.clientX;f.y=e.clientY;setSpan(span*was/gapX());return}
+  if(f){f.x=e.clientX;f.y=e.clientY} if(e.pointerType==='mouse'||scrub!==null)read(e)};
+$('mini').onpointerup=$('mini').onpointercancel=e=>{tips.delete(e.pointerId);if(e.pointerType!=='mouse')scrub=null};
+$('mini').onpointerleave=()=>{if(!tips.size)scrub=null};
 
 /* 6. EVERY FRAME */
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -445,11 +463,10 @@ function frame(dt){
   if(ready){
     gl.viewport(0,0,$('gl').width,$('gl').height);gl.clear(gl.COLOR_BUFFER_BIT);
     u('t',clock);u('from',from);u('to',to);u('mixp',mixp);u('shock',age<6?age:-1);u('A',W/2/unit);u('dpr',dpr);u('k',unit/(W/2),unit/(H/2));
-    touch.f+=((touch.on?1:0)-touch.f)*(1-Math.exp(-dt*9)); if(!touch.drag){touch.tilt*=Math.exp(-dt*1.2);touch.spin+=touch.v*dt;touch.v*=Math.exp(-dt*1.5)}
-    u('tp',(touch.x-W/2)/unit,(mid-touch.y)/unit);u('tf',touch.f);u('sp',touch.tilt,touch.spin);
+u('zm',zoom.x,zoom.y,zoom.z); if(zoom.z>1.01){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,Math.round((H-mid-room/2)*dpr),$('gl').width,Math.round(room*dpr))}   // keep a zoomed shape off the text
     u('part',part);u('hold',trade&&Math.abs(ey)<1?1:0);u('entry',ey);u('wide',Math.min(1.376,W/2/unit*.86,wideRoom/unit));u('cy',1-2*mid/H);u('loss',Math.exp(-(clock-lossAt)*2.2)*clamp((clock-lossAt)*12));
     gl.uniform4fv(gl.getUniformLocation(prog,'K'),shown);
-    gl.drawArrays(gl.POINTS,0,COUNT);
+    gl.drawArrays(gl.POINTS,0,COUNT);gl.disable(gl.SCISSOR_TEST);
   }
   // rings and sparks, on a second see-through canvas
   const g=$('fx').getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.strokeStyle=ACCENT[to];
@@ -463,7 +480,7 @@ function frame(dt){
   // the white flip, only on the coin, and never for people who ask for less motion
   const f=!CALM&&to===2&&age<3?clamp(age/.5)*clamp((2.8-age)/.5):0;$('inv').style.clipPath=`circle(${f*110}vmax at 50% 50%)`;
 }
-$('shape').onclick=()=>show((next+1)%3);
+$('shape').onclick=()=>{zoom.x=zoom.y=0;zoom.z=1;show((next+1)%3)};
 $('demo').onclick=()=>demo?stopDemo():startDemo();
 const label=()=>{$('run').textContent=on?'Stop bot':'Start bot';$('market').value=mkt;$('demo').textContent=demo?'Stop':'Replay'};
 const stuck=()=>A.trade&&!live&&(say('Cannot sell until live prices are back.'),true);   // never sell at an old price
@@ -491,7 +508,7 @@ try{const o=JSON.parse(localStorage.getItem('live-bot'));
       ({mkt,on,marks=[],seen=0,base=null,began=Date.now()}=o);log=(o.log||[]).filter(d=>!d.you);
       A={...A,cash:o.cash,trade:o.trade?{...o.trade,dir:1,k:4}:null,wins:o.wins,losses:o.losses,fees:o.fees||0,cool:Math.floor((o.cool||0)/1000)}}
   }}catch(e){console.warn('Saved test:',e.message)}
-say('The bot trades and learns by itself. Drag the shape to spin it.',6);label();layout();
+say('The bot trades and learns by itself. Pinch or scroll to zoom in.',6);label();layout();
 addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else watch()});
 watch();setInterval(watch,2000);setInterval(()=>{if(live)sync()},60000);
 paint();
