@@ -197,10 +197,11 @@ async function sync(){                        // the exchange's own candles, che
       if(b&&t>=now)Object.assign(b,{o,h:Math.max(h,b.h),l:Math.min(l,b.l),v:Math.max(v,b.v)});else map.set(t,{t,o,h,l,c,v})}
     tidy([...map.values()]);
     if((!brain||brain.m!==m||minuteNow()-brain.t>180)&&!await catchUp(m))return;
-    synced=m===mkt&&bars.length>100;
+    synced=!paused&&m===mkt&&bars.length>100;
   }catch(e){console.warn('Price history:',e.message)}finally{if(busy===m)busy=''}
 }
 function tick(d){
+  if(paused)return;
   const at=Date.parse(d.time), t=Math.floor(at/60000)*60; price=+d.price; bid=+d.best_bid; ask=+d.best_ask; skew=at-Date.now();
   if(!live){live=true;tries=0}
   const b=bars[bars.length-1]; if(!b)return;
@@ -216,10 +217,10 @@ function connect(){
   w.onmessage=e=>{lastMsg=Date.now();const d=JSON.parse(e.data);if(d.type==='ticker'&&d.product_id===m+'-USD')tick(d);else if(d.type==='error')console.warn('Feed:',d.message)};
   w.onclose=()=>{live=synced=false};
 }
-function watch(){                             // reconnects by itself; the bot never trades on old prices
+function watch(){if(paused)return;                             // reconnects by itself; the bot never trades on old prices
   const now=Date.now(); if(live&&now-lastMsg>12000)live=synced=false;
   if(live&&!synced&&now>=nextSync)sync();
-  if(!live&&now>=nextTry){nextTry=now+Math.min(30000,6000*2**tries++);connect()}
+  if(!live&&now>=nextTry&&!paused){nextTry=now+Math.min(30000,6000*2**tries++);connect()}
 }
 
 /* THE BOT: real prices, pretend money. It cannot place an order anywhere. */
@@ -268,7 +269,9 @@ const money=(x,sign)=>(x<0?'\u2212':sign?'+':'')+'$'+num(Math.abs(x)), pct=(x,d=
 const say=(t,secs=7)=>{note=t;noteTill=performance.now()+secs*1000;$('sr').textContent=t};
 let note='',noteTill=0;
 const worthNow=()=>A.cash+(A.trade?(bid?value(A.trade,A.trade.dir<0?ask:bid):A.trade.cost):0);
-function save(){saved=Date.now();try{localStorage.setItem('live-bot',JSON.stringify({v:2,mkt,A,brain,lessons,on,marks,log,seen,base,began}))}catch(e){}}
+const me=String(Math.random()); let paused=false;   // only the newest open tab trades and saves
+addEventListener('storage',e=>{if(e.key==='live-bot-tab'&&e.newValue&&e.newValue!==me&&!paused){paused=true;live=synced=false;if(ws){ws.onmessage=ws.onclose=ws.onopen=null;ws.close()}}});
+function save(){if(paused)return;saved=Date.now();try{localStorage.setItem('live-bot-2',JSON.stringify({v:2,mkt,A,brain,lessons,on,marks,log,seen,base,began}))}catch(e){}}
 function record(ev,m,away){                   // remembers what happened. Returns the money made
   let sum=0; for(const e of ev){
     if(e.type==='learn'){lessons.push({...e,m});lessons=lessons.slice(-30);continue}
@@ -339,6 +342,7 @@ const scene=()=>demo&&demo.view.length?{view:demo.view,trade:demo.A.trade,marks:
 function why(){
   let text, at=null, g1=.5+EDGE*50, g2=.5-EDGE*50;
   if(demo){text=demo.L?`Replaying ${new Date(demo.t*1000).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric'})}. Real prices, sped up.`:`Loading 14 days of real prices, ${Math.round(demo.load*100)}%`;if(demo.B)at=.5+gapOf(demo.B.c[demo.A.k])*50}
+  else if(paused)text='The bot is running in another tab. Reload this page to run it here.';
   else if(!live)text='Connecting to live prices.';
   else if(!synced||!brain)text=`Studying past prices, ${Math.round(study*100)}%`;
   else if(!on)text='The bot is stopped. You can start it in Results.';
@@ -365,7 +369,7 @@ function account(){
   const d=demo&&demo.L?demo:null, a=d?d.A:A, worth=d?demoWorth(d):worthNow(), gain=worth-START, set=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
   set('bal',money(worth)); set('pnl',money(gain,true)); $('pnl').style.color=gain<0?COL[1]:COL[0];
   set('score',`${a.wins} won, ${a.losses} lost`); set('who',d?'Replay balance':'Bot balance'); set('sim',d?'REPLAY':'PRETEND MONEY');
-  set('state',!d&&!live?'No live prices, reconnecting':!d&&!on?'Bot stopped':a.trade?side(a.trade):'Waiting for a signal'); why();
+  set('state',!d&&!live?(paused?'Paused here':'No live prices, reconnecting'):!d&&!on?'Bot stopped':a.trade?side(a.trade):'Waiting for a signal'); why();
   if(!scrub)set('quote',d?`${d.m}-USD $${num(d.price)}`:live?`${mkt}-USD $${num(price)}`:`${mkt}-USD offline`); $('tvopen').style.visibility=scrub?'hidden':'';
 }
 
@@ -501,9 +505,9 @@ $('tvopen').onclick=()=>{                      // TradingView's own chart, loade
   box.append(s);$('tvbox').replaceChildren(box);
 };
 $('close').onclick=()=>$('tv').close();$('tv').onclose=()=>$('tvbox').replaceChildren();
-try{const o=JSON.parse(localStorage.getItem('live-bot'));
+try{const o=JSON.parse(localStorage.getItem('live-bot-2')||localStorage.getItem('live-bot'));localStorage.setItem('live-bot-tab',me);
   if(o&&['BTC','ETH','SOL'].includes(o.mkt)){
-    if(o.v===2)({mkt,A,brain,lessons,on,marks,log,seen,base,began}=o);
+    if(o.v===2&&o.A)({mkt,A,brain,lessons,on,marks,log,seen,base,began}=o);
     else{                                     // a test started before the bot could learn: carry it over
       ({mkt,on,marks=[],seen=0,base=null,began=Date.now()}=o);log=(o.log||[]).filter(d=>!d.you);
       A={...A,cash:o.cash,trade:o.trade?{...o.trade,dir:1,k:4}:null,wins:o.wins,losses:o.losses,fees:o.fees||0,cool:Math.floor((o.cool||0)/1000)}}
