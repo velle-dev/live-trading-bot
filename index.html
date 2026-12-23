@@ -66,7 +66,7 @@ button.on,#run{background:var(--ac);color:#050507;border-color:var(--ac)}
   <div id="controls"><select id="market" aria-label="Market"><option>BTC</option><option>ETH</option><option>SOL</option></select><button id="shape">Shape</button><button id="demo">Replay</button><button id="open">Results</button></div>
 </footer>
 <dialog id="tv" aria-label="TradingView chart"><header><span id="tvname"></span><button id="close">Close</button></header><div id="tvbox"></div></dialog>
-<dialog id="res" aria-labelledby="rt"><h2 id="rt" tabindex="-1" autofocus>Test results</h2><p id="since"></p><dl id="stats"></dl><h2>What it has learned</h2><p id="brain"></p><ol id="styles"></ol><ol id="lessons"></ol><h2>Recent trades</h2><ol id="list"></ol><p>Prices are real, the money is pretend. Trades marked "away" happened while this page was closed and are worked out from one-minute price history, so treat them as close estimates.</p><div class="row"><button id="run">Stop bot</button><button id="reset">New test</button></div><div class="row"><button id="test">Test win effect</button><button id="shut">Close</button></div></dialog>
+<dialog id="res" aria-labelledby="rt"><h2 id="rt" tabindex="-1" autofocus>Test results</h2><p id="since"></p><dl id="stats"></dl><h2>What it was taught</h2><ol id="rules"></ol><h2>What it has learned</h2><p id="brain"></p><ol id="styles"></ol><ol id="lessons"></ol><h2>Recent trades</h2><ol id="list"></ol><p>Prices are real, the money is pretend. Trades marked "away" happened while this page was closed and are worked out from one-minute price history, so treat them as close estimates.</p><div class="row"><button id="run">Stop bot</button><button id="reset">New test</button></div><div class="row"><button id="test">Test win effect</button><button id="shut">Close</button></div></dialog>
 <div id="inv"></div><div id="err" role="alert"></div>
 
 <!-- 2. THE SHAPES: this runs once per particle, on the graphics chip -->
@@ -176,7 +176,8 @@ function tidy(list){                          // in order, one candle a minute, 
     out.push(b)}
   bars=out.slice(-KEEP); averages();
 }
-function averages(){F=[];S=[];view=[];if(!bars.length)return;const x=STYLES[A.k];let f=bars[0].c,s=f;for(const b of bars){f+=(b.c-f)*2/(x.fast+1);s+=(b.c-s)*2/(x.slow+1);F.push(f);S.push(s)}
+function averages(){F=[];S=[];view=[];if(!bars.length)return;const x=STYLES[A.k];const back=(n,end)=>{const k=2/(n+1);let w=1,v=0;for(const b of bars){if(!brain||b.t>brain.t)break;v+=(b.c-v)*k;w*=1-k}return end&&w>.02&&w<1?(end-v)/w:bars[0].c}, own=brain&&brain.m===mkt?brain.c[A.k]:{};
+  let f=back(x.fast,own.f),s=back(x.slow,own.s);for(const b of bars){f+=(b.c-f)*2/(x.fast+1);s+=(b.c-s)*2/(x.slow+1);F.push(f);S.push(s)}
   bars.forEach((b,i)=>{const t=Math.floor(b.t/(VIEW*60))*VIEW*60;let q=view[view.length-1];if(!q||q.t!==t)view.push(q={t,o:b.o,h:b.h,l:b.l,v:0});
     q.h=Math.max(q.h,b.h);q.l=Math.min(q.l,b.l);q.c=b.c;q.v+=b.v;q.f=F[i];q.s=S[i]})}
 async function history(m,a,z){                // up to 300 one-minute candles
@@ -225,20 +226,28 @@ function watch(){if(paused)return;                             // reconnects by 
 
 /* THE BOT: real prices, pretend money. It cannot place an order anywhere. */
 /* CORE: the same rules run live, while you are away, and in the replay */
-const START=10000, FEE=.001, EDGE=.001, REST_MIN=60;   // CHANGE ME: balance, fee each way, how clear a trend must be, minutes of rest after a trade
-const LEARN_DAYS=7, HALF_LIFE=7, MARGIN=.01, CAREFUL=.1, PROOF=.1;   // CHANGE ME: days studied first, days until a result counts half, lead needed to switch, smallest stake, practice profit needed to bet everything
-const STYLES=[['Quick',30],['Steady',60],['Patient',120]].flatMap(([word,q])=>[1,-1].flatMap(mode=>[['big',.04,.02],['small',.02,.01]].map(([size,take,stop])=>
-  ({fast:q,slow:q*4,mode,take,stop,name:`${word}, ${mode>0?'follows trends':'bets on reversals'}, ${size} targets`}))));
-const stakeOf=score=>Math.max(CAREFUL,Math.min(1,score/PROOF));   // the better a style has done in practice, the more it bets
+const START=10000, FEE=.001, EDGE=.002, REST_MIN=240;   // CHANGE ME: balance, fee each way, how clear a trend must be, minutes of rest after a trade
+const LEARN_DAYS=7, HALF_LIFE=7, MARGIN=.01, CAREFUL=.1, PROOF=.1, MOST=.25;   // CHANGE ME: days studied first, days until a result counts half, lead needed to switch, smallest stake, practice profit that earns the biggest stake, biggest stake allowed
+const STYLES=[['Quick',120],['Steady',240],['Patient',480]].flatMap(([word,q])=>[['tight',.04],['loose',.06]].map(([size,stop])=>
+  ({fast:q,slow:q*4,mode:1,stop,name:`${word} trend, ${size} stop`})));   // mode 1: with the trend. The stop trails behind the best price
+/* TAUGHT: rules kept because they helped on real past prices */
+const RULES=[
+  ['Follow the trend','Never bet against it. Guessing reversals did worse in testing.'],
+  ['Trade less','Each round trip costs about 0.2% in fees. It waits for a clear trend, then rests 4 hours after each trade.'],
+  ['Think in hours, not minutes','Bigger moves make the fee matter less.'],
+  ['Cut losses, let winners run','No fixed profit target. The stop follows the price and never moves back.'],
+  ['Never bet too much','At most 25% of its money on one trade.']];
+const stakeOf=score=>Math.max(CAREFUL,Math.min(MOST,score/PROOF));   // the better a style has done in practice, the more it bets
 const gapOf=c=>c.f/c.s-1;
 const newBrain=(m,b)=>({m,t:b.t-60,c:STYLES.map(x=>({f:b.c,s:b.c,tr:null,cool:b.t+x.slow*60,score:0}))});
 function value(tr,p){return tr.size*tr.at+tr.dir*tr.size*(p-tr.at)-tr.size*p*FEE}   // worth if closed at p. dir 1: bought. dir -1: betting on a fall
-function exit(tr,x,b,gap){                    // did this minute close the trade? If both limits were touched, assume the loss
-  const d=tr.dir, bad=tr.at*(1-d*x.stop), good=tr.at*(1+d*x.take);
-  if(d*((d>0?b.l:b.h)-bad)<=0)return{p:d>0?Math.min(bad,b.o):Math.max(bad,b.o),why:'Hit the stop loss'};
-  if(d*((d>0?b.h:b.l)-good)>=0)return{p:good,why:'Hit the profit target'};
-  return x.mode*d*gap<0?{p:b.c,why:'Signal flipped'}:null;
+function trail(tr,x,p){tr.best=tr.dir>0?Math.max(tr.best,p):Math.min(tr.best,p);const s=tr.best*(1-tr.dir*x.stop);if(tr.dir*(s-tr.stop)>0)tr.stop=s}   // the stop only ever moves in the trade's favour
+const stopWhy=(tr,p)=>tr.dir*(p/tr.at-1)>2*FEE?'Stop locked in a profit':'Hit the stop loss', turned=(x,tr,gap)=>x.mode*tr.dir*gap<-EDGE;
+function exit(tr,x,b,gap){                    // did this minute close the trade?
+  const d=tr.dir; if(d*((d>0?b.l:b.h)-tr.stop)<=0){const p=d>0?Math.min(tr.stop,b.o):Math.max(tr.stop,b.o);return{p,why:stopWhy(tr,p)}}
+  trail(tr,x,d>0?b.h:b.l); return turned(x,tr,gap)?{p:b.c,why:'Trend turned'}:null;
 }
+const enter=(at,cost,dir,x)=>({at,cost,size:cost*(1-FEE)/at,dir,best:at,stop:at*(1-dir*x.stop)});
 function closeTrade(A,p,why,t){
   const tr=A.trade, got=value(tr,p), gain=got-tr.cost; A.cash+=got; A.fees+=tr.size*p*FEE; gain>0?A.wins++:A.losses++; A.trade=null; A.cool=t+REST_MIN*60;
   return{type:'close',t,a:tr.at,p,gain,why,dir:tr.dir,k:tr.k,buy:tr.dir<0};
@@ -247,21 +256,21 @@ function minute(B,A,b,quote){                 // one finished minute: practise e
   B.t=b.t; const ev=[], end=b.t+60;
   B.c.forEach((c,i)=>{const x=STYLES[i]; c.f+=(b.c-c.f)*2/(x.fast+1); c.s+=(b.c-c.s)*2/(x.slow+1); c.score*=2**(-1/(HALF_LIFE*1440)); const g=gapOf(c);
     if(c.tr){const hit=exit(c.tr,x,b,g);if(hit){c.score+=Math.log(value(c.tr,hit.p)/c.tr.cost);c.tr=null;c.cool=end+REST_MIN*60}}
-    else if(end>=c.cool&&Math.abs(g)>EDGE)c.tr={at:b.c,cost:1,size:(1-FEE)/b.c,dir:x.mode*Math.sign(g)}});
+    else if(end>=c.cool&&Math.abs(g)>EDGE)c.tr=enter(b.c,1,x.mode*Math.sign(g),x)});
   if(!A)return ev;
   if(A.trade){const tr=A.trade, x=STYLES[tr.k], g=gapOf(B.c[tr.k]);
-    const hit=quote?(x.mode*tr.dir*g<0?{p:tr.dir<0?quote.ask:quote.bid,why:'Signal flipped'}:null):exit(tr,x,b,g);
+    const hit=quote?(turned(x,tr,g)?{p:tr.dir<0?quote.ask:quote.bid,why:'Trend turned'}:null):exit(tr,x,b,g);
     if(hit)ev.push(closeTrade(A,hit.p,hit.why,end))}
   if(!A.trade&&end>=A.cool){
     let best=A.k; B.c.forEach((c,i)=>{if(c.score>B.c[best].score)best=i});      // LEARN: move to the style that has been working
     if(best!==A.k&&B.c[best].score>B.c[A.k].score+MARGIN){ev.push({type:'learn',t:end,from:A.k,to:best,was:B.c[A.k].score,now:B.c[best].score});A.k=best}
     const c=B.c[A.k], g=gapOf(c), id=c.tr&&A.k+':'+c.tr.at, join=c.tr&&id!==A.joined;   // JOIN: its style already has a practice trade open, so get in too, once per trade
     if(Math.abs(g)>EDGE||join){const dir=join?c.tr.dir:STYLES[A.k].mode*Math.sign(g), at=quote?(dir>0?quote.ask:quote.bid):b.c, cost=A.cash*stakeOf(c.score);
-      A.trade={at,cost,size:cost*(1-FEE)/at,dir,k:A.k}; if(id)A.joined=id; A.cash-=cost; A.fees+=cost*FEE; ev.push({type:'open',t:end,p:at,buy:dir>0,dir,cost,k:A.k})}
+      A.trade={...enter(at,cost,dir,STYLES[A.k]),k:A.k}; if(id)A.joined=id; A.cash-=cost; A.fees+=cost*FEE; ev.push({type:'open',t:end,p:at,buy:dir>0,dir,cost,k:A.k})}
   }
   return ev;
 }
-const fresh=()=>({cash:START,trade:null,wins:0,losses:0,cool:0,fees:0,k:4});
+const fresh=()=>({cash:START,trade:null,wins:0,losses:0,cool:0,fees:0,k:0});
 /* END CORE */
 let A=fresh(),brain=null,lessons=[],on=true,marks=[],log=[],seen=0,base=null,began=Date.now(),epoch=0,saved=0,lossAt=-99,lo=0,hi=1,study=0;
 const num=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -271,7 +280,7 @@ let note='',noteTill=0;
 const worthNow=()=>A.cash+(A.trade?(bid?value(A.trade,A.trade.dir<0?ask:bid):A.trade.cost):0);
 const me=String(Math.random()); let paused=false;   // only the newest open tab trades and saves
 addEventListener('storage',e=>{if(e.key==='live-bot-tab'&&e.newValue&&e.newValue!==me&&!paused){paused=true;live=synced=false;if(ws){ws.onmessage=ws.onclose=ws.onopen=null;ws.close()}}});
-function save(){if(paused)return;saved=Date.now();try{localStorage.setItem('live-bot-2',JSON.stringify({v:2,mkt,A,brain,lessons,on,marks,log,seen,base,began}))}catch(e){}}
+function save(){if(paused)return;saved=Date.now();try{localStorage.setItem('live-bot-2',JSON.stringify({v:3,mkt,A,brain,lessons,on,marks,log,seen,base,began}))}catch(e){}}
 function record(ev,m,away){                   // remembers what happened. Returns the money made
   let sum=0; for(const e of ev){
     if(e.type==='learn'){lessons.push({...e,m});lessons=lessons.slice(-30);continue}
@@ -289,8 +298,7 @@ function announce(ev,m,tag='',secs=7){
 function act(ev){if(ev.length){record(ev,mkt,false);announce(ev,mkt);save()}}
 function sell(why){if(A.trade)act([closeTrade(A,A.trade.dir<0?ask:bid,why,Math.floor((Date.now()+skew)/1000))])}
 function bot(){                               // on every live price: check the limits. On every new minute: practise, learn, decide
-  if(on&&A.trade){const x=STYLES[A.trade.k], d=A.trade.dir, move=d*((d<0?ask:bid)/A.trade.at-1);
-    if(move>=x.take)sell('Hit the profit target');else if(move<=-x.stop)sell('Hit the stop loss')}
+  if(on&&A.trade){const tr=A.trade, p=tr.dir<0?ask:bid; if(tr.dir*(p-tr.stop)<=0)sell(stopWhy(tr,p));else trail(tr,STYLES[tr.k],p)}
   const now=bars[bars.length-1].t; if(brain.t+60>=now)return;
   for(const b of bars)if(b.t>brain.t&&b.t<now)act(minute(brain,on?A:null,b,{bid,ask}));
   averages();
@@ -332,7 +340,7 @@ function stepDemo(dt){
   const d=demo; if(!d||!d.L)return;
   if(d.end){if(clock>d.end)stopDemo();return}
   d.acc=(d.acc||0)+dt*7*1440/DEMO_SECS; while(d.acc>=1&&d.i<d.L.length){d.acc--;demoMinute(d)}
-  if(d.i>=d.L.length){d.end=clock+8;say(`That week: ${d.A.wins} won, ${d.A.losses} lost, ${money(demoWorth(d)-START,true)}. Changed style ${d.learned} times. Your real test was not touched.`,8)}
+  if(d.i>=d.L.length){d.end=clock+8;say(`That week: ${d.A.wins} won, ${d.A.losses} lost, ${money(demoWorth(d)-START,true)}. Changed style ${d.learned} time${d.learned===1?"":"s"}. Your real test was not touched.`,8)}
 }
 function stopDemo(){demo=null;snap=true;noteTill=0;label()}
 const scene=()=>demo&&demo.view.length?{view:demo.view,trade:demo.A.trade,marks:demo.marks,price:demo.price,m:demo.m,per:60,live:true,part:(demo.t+60-demo.view[demo.view.length-1].t)/3600}
@@ -346,7 +354,7 @@ function why(){
   else if(!live)text='Connecting to live prices.';
   else if(!synced||!brain)text=`Studying past prices, ${Math.round(study*100)}%`;
   else if(!on)text='The bot is stopped. You can start it in Results.';
-  else if(A.trade){const x=STYLES[A.trade.k],d=A.trade.dir,m=d*((d<0?ask:bid)/A.trade.at-1);text=`Bot ${d<0?`is betting ${mkt} falls`:`bought ${mkt}`}: ${pct(m)} so far. Closes at ${pct(x.take,0)}, at ${pct(-x.stop,0)}, or if its signal flips.`;at=(m+x.stop)/(x.take+x.stop);g1=g2=x.stop/(x.take+x.stop)}
+  else if(A.trade){const x=STYLES[A.trade.k],tr=A.trade,d=tr.dir,p=d<0?ask:bid,m=d*(p/tr.at-1),far=v=>d*(v-tr.stop)/(tr.at*x.stop*2);text=`Bot ${d<0?`is betting ${mkt} falls`:`bought ${mkt}`}: ${pct(m)} so far. Closes if the price ${d<0?'rises':'drops'} to $${num(tr.stop)} or the trend turns.`;at=far(p);g1=g2=clamp(far(tr.at))}
   else if(A.cool*1000>Date.now()+skew)text=`Bot is resting until ${new Date(A.cool*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} after its last trade.`;
   else{const c=brain.c[A.k],g=gapOf(c);at=.5+g*50;text=Math.abs(g)>EDGE||c.tr&&A.k+':'+c.tr.at!==A.joined?'Signal found. The bot decides when this minute ends.':`Waiting: ${mkt} trend is ${pct(g)}. The bot trades once it passes ${pct(EDGE)} or ${pct(-EDGE)}.`}
   if(performance.now()<noteTill)text=note; if($('log').textContent!==text)$('log').textContent=text;
@@ -359,7 +367,8 @@ function results(){
   $('stats').replaceChildren(...[['Bot since start',`${money(now-START,true)} (${pct(now/START-1)})`],['Trades finished',n],['Won',n?`${A.wins} (${Math.round(A.wins/n*100)}%)`:'None yet'],['Pretend fees paid',money(A.fees)],
     ...(base&&price&&base.m===mkt?[[`Bot since choosing ${mkt}`,pct(now/base.worth-1)],[`Just holding ${mkt} instead`,pct(price/base.p-1)]]:[])].flatMap(([a,b])=>[el('dt',a),el('dd',b)]));
   $('list').replaceChildren(...log.slice(-30).reverse().map(d=>line(`${when(d.t)} ${d.m}${d.away?' (away)':''}. ${d.dir<0?'Bet on a fall':'Bought'}. ${d.why}`,money(d.gain,true),d.gain>0?COL[0]:COL[1])));
-  const known=brain&&brain.m===mkt; $('brain').textContent=!known?'Still studying past prices.':`Using now: ${STYLES[A.k].name}. It bets ${Math.round(stakeOf(brain.c[A.k].score)*100)}% of its money on each trade, and more when a style proves itself. It practises 12 styles on the same live prices and moves to the best one between trades. Practice results, newest counting most:`;
+  $('rules').replaceChildren(...RULES.map(([a,b])=>{const li=document.createElement('li'),d=el('div',''),q=el('p',b);q.style.margin='2px 0 0';d.append(el('b',a),q);li.append(d);return li}));
+  const known=brain&&brain.m===mkt; $('brain').textContent=!known?'Still studying past prices.':`Using now: ${STYLES[A.k].name}. It bets ${Math.round(stakeOf(brain.c[A.k].score)*100)}% of its money on each trade, and more when a style proves itself. It practises ${STYLES.length} styles on the same live prices and moves to the best one between trades. Practice results, newest counting most:`;
   $('styles').replaceChildren(...(known?brain.c.map((c,i)=>[c.score,i]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(([v,i])=>line((i===A.k?'\u2192 ':'')+STYLES[i].name,pct(Math.exp(v)-1),v>0?COL[0]:COL[1])):[]));
   $('lessons').replaceChildren(...lessons.slice(-5).reverse().map(e=>line(`${when(e.t*1000)} ${e.m}. Switched to: ${STYLES[e.to].name}`,`${pct(Math.exp(e.was)-1)} \u2192 ${pct(Math.exp(e.now)-1)}`)));
 }
@@ -489,7 +498,7 @@ $('demo').onclick=()=>demo?stopDemo():startDemo();
 const label=()=>{$('run').textContent=on?'Stop bot':'Start bot';$('market').value=mkt;$('demo').textContent=demo?'Stop':'Replay'};
 const stuck=()=>A.trade&&!live&&(say('Cannot sell until live prices are back.'),true);   // never sell at an old price
 $('run').onclick=()=>{if(on&&A.trade&&!live)return stuck();on=!on;if(!on&&A.trade)sell('Bot stopped');else say(on?'The bot is trading again.':'Bot stopped.');label();save();results()};
-$('market').onchange=()=>{if(stuck())return label();if(demo)stopDemo();if(A.trade)sell('Changed market');mkt=$('market').value;epoch++;brain=null;study=0;base=null;bars=[];F=[];S=[];price=bid=ask=0;snap=true;A.cool=0;A.k=4;tries=0;nextTry=Date.now()+6000;connect();save()};
+$('market').onchange=()=>{if(stuck())return label();if(demo)stopDemo();if(A.trade)sell('Changed market');mkt=$('market').value;epoch++;brain=null;study=0;base=null;bars=[];F=[];S=[];price=bid=ask=0;snap=true;A.cool=0;A.k=0;tries=0;nextTry=Date.now()+6000;connect();save()};
 $('open').onclick=()=>{results();$('res').showModal();$('res').scrollTop=0};$('shut').onclick=()=>$('res').close();
 $('test').onclick=()=>{$('res').close();win('+$420.16');say('Test only. Balance not changed.')};
 let sure=0;$('reset').onclick=()=>{
@@ -507,10 +516,12 @@ $('tvopen').onclick=()=>{                      // TradingView's own chart, loade
 $('close').onclick=()=>$('tv').close();$('tv').onclose=()=>$('tvbox').replaceChildren();
 try{const o=JSON.parse(localStorage.getItem('live-bot-2')||localStorage.getItem('live-bot'));localStorage.setItem('live-bot-tab',me);
   if(o&&['BTC','ETH','SOL'].includes(o.mkt)){
-    if(o.v===2&&o.A)({mkt,A,brain,lessons,on,marks,log,seen,base,began}=o);
+    const moved=t=>t&&{...t,dir:t.dir||1,k:0,best:t.at,stop:t.at*(1-(t.dir||1)*.02)};   // a trade from before these rules keeps its old 2% stop
+    if(o.v===3)({mkt,A,brain,lessons,on,marks,log,seen,base,began}=o);
+    else if(o.v===2&&o.A){({mkt,A,on,marks,log,seen,base,began}=o);if(o.brain&&o.brain.m===mkt)seen=o.brain.t;A.trade=moved(A.trade);A.k=0;A.joined=null}
     else{                                     // a test started before the bot could learn: carry it over
       ({mkt,on,marks=[],seen=0,base=null,began=Date.now()}=o);log=(o.log||[]).filter(d=>!d.you);
-      A={...A,cash:o.cash,trade:o.trade?{...o.trade,dir:1,k:4}:null,wins:o.wins,losses:o.losses,fees:o.fees||0,cool:Math.floor((o.cool||0)/1000)}}
+      A={...A,cash:o.cash,trade:moved(o.trade)||null,wins:o.wins,losses:o.losses,fees:o.fees||0,cool:Math.floor((o.cool||0)/1000)}}
   }}catch(e){console.warn('Saved test:',e.message)}
 say('The bot trades and learns by itself. Pinch or scroll to zoom in.',6);label();layout();
 addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else watch()});
