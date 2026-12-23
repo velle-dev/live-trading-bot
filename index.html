@@ -255,9 +255,9 @@ function minute(B,A,b,quote){                 // one finished minute: practise e
   if(!A.trade&&end>=A.cool){
     let best=A.k; B.c.forEach((c,i)=>{if(c.score>B.c[best].score)best=i});      // LEARN: move to the style that has been working
     if(best!==A.k&&B.c[best].score>B.c[A.k].score+MARGIN){ev.push({type:'learn',t:end,from:A.k,to:best,was:B.c[A.k].score,now:B.c[best].score});A.k=best}
-    const c=B.c[A.k], g=gapOf(c);
-    if(Math.abs(g)>EDGE){const dir=STYLES[A.k].mode*Math.sign(g), at=quote?(dir>0?quote.ask:quote.bid):b.c, cost=A.cash*stakeOf(c.score);
-      A.trade={at,cost,size:cost*(1-FEE)/at,dir,k:A.k}; A.cash-=cost; A.fees+=cost*FEE; ev.push({type:'open',t:end,p:at,buy:dir>0,dir,cost,k:A.k})}
+    const c=B.c[A.k], g=gapOf(c), id=c.tr&&A.k+':'+c.tr.at, join=c.tr&&id!==A.joined;   // JOIN: its style already has a practice trade open, so get in too, once per trade
+    if(Math.abs(g)>EDGE||join){const dir=join?c.tr.dir:STYLES[A.k].mode*Math.sign(g), at=quote?(dir>0?quote.ask:quote.bid):b.c, cost=A.cash*stakeOf(c.score);
+      A.trade={at,cost,size:cost*(1-FEE)/at,dir,k:A.k}; if(id)A.joined=id; A.cash-=cost; A.fees+=cost*FEE; ev.push({type:'open',t:end,p:at,buy:dir>0,dir,cost,k:A.k})}
   }
   return ev;
 }
@@ -348,7 +348,7 @@ function why(){
   else if(!on)text='The bot is stopped. You can start it in Results.';
   else if(A.trade){const x=STYLES[A.trade.k],d=A.trade.dir,m=d*((d<0?ask:bid)/A.trade.at-1);text=`Bot ${d<0?`is betting ${mkt} falls`:`bought ${mkt}`}: ${pct(m)} so far. Closes at ${pct(x.take,0)}, at ${pct(-x.stop,0)}, or if its signal flips.`;at=(m+x.stop)/(x.take+x.stop);g1=g2=x.stop/(x.take+x.stop)}
   else if(A.cool*1000>Date.now()+skew)text=`Bot is resting until ${new Date(A.cool*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} after its last trade.`;
-  else{const g=gapOf(brain.c[A.k]);at=.5+g*50;text=`Waiting: ${mkt} trend is ${pct(g)}. The bot trades once it passes ${pct(EDGE)} or ${pct(-EDGE)}.`}
+  else{const c=brain.c[A.k],g=gapOf(c);at=.5+g*50;text=Math.abs(g)>EDGE||c.tr&&A.k+':'+c.tr.at!==A.joined?'Signal found. The bot decides when this minute ends.':`Waiting: ${mkt} trend is ${pct(g)}. The bot trades once it passes ${pct(EDGE)} or ${pct(-EDGE)}.`}
   if(performance.now()<noteTill)text=note; if($('log').textContent!==text)$('log').textContent=text;
   $('dot').style.display=at===null?'none':'';if(at!==null)$('dot').style.left=clamp(at)*100+'%';$('goal').style.left=g1*100+'%';$('goal2').style.left=g2*100+'%';
 }
