@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://data-api.binance.vision; img-src data:">
+<title>Trading desk: practice money</title>
+<style>
+:root{--bg:#090b0e;--card:#0e1116;--line:#1b2027;--text:#e8ebef;--dim:#8b95a3;--up:#2fcf94;--down:#ff5f6d;--mark:#d97757;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:16px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+main{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+header{max-width:1180px;margin:0 auto 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+h1{font-size:18px;font-weight:600;margin:0}h2{font-size:14px;font-weight:600;margin:0 0 10px}
+.tag{font-size:12px;font-weight:600;background:var(--text);color:var(--bg);padding:2px 8px;border-radius:4px}
+#net{margin-left:auto;color:var(--dim);font-size:12.5px}#net.bad{color:var(--down)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0}
+.side{display:grid;gap:14px;min-width:0}
+#bal{font-size:clamp(34px,9vw,50px);font-weight:600;line-height:1.1}
+.nums{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:12px}.nums b{display:block;font-size:18px;font-weight:600}.nums span,.dim{color:var(--dim);font-size:12.5px}
+.up{color:var(--up)}.down{color:var(--down)}
+button{font:600 14px system-ui,"Segoe UI",sans-serif;color:var(--text);background:#171b22;border:1px solid #2a313b;border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+button:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+canvas{display:block;width:100%;touch-action:none}#eq{height:70px;margin-top:12px;touch-action:auto}#ch{height:340px;margin-top:10px;cursor:grab}
+ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:12px;justify-content:space-between}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+li>div{min-width:0}li>div:last-child{text-align:right;white-space:nowrap;flex-shrink:0}
+.wide{grid-column:1/-1}.note{margin:10px 0 0;color:var(--dim);font-size:12.5px}
+summary{cursor:pointer;font-weight:600;min-height:28px}details p{margin:8px 0 0;color:var(--dim)}details p b{color:var(--text);font-weight:600}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#ch{height:300px}}
+</style></head><body>
+<header><h1>Trading desk</h1><span class="tag">PRACTICE MONEY</span><span id="net" role="status">Loading real prices</span></header>
+<main>
+ <section>
+  <div class="row" role="group" aria-label="Which test to show"><button id="mLive" aria-pressed="true">Live practice</button><button id="mPast" aria-pressed="false">Try the last 4 months</button></div>
+  <div style="margin-top:14px" class="dim" id="who">Balance</div><div id="bal">$1,000.00</div>
+  <div class="nums" id="nums"></div><canvas id="eq" aria-label="Balance after each finished trade" role="img"></canvas><p class="note" id="say"></p>
+ </section>
+ <div class="side">
+  <section><h2>Open trades</h2><ul id="open"></ul></section>
+  <section><h2>What it is waiting for</h2><ul id="scope"></ul><p class="note" id="next"></p></section>
+ </div>
+ <section class="wide">
+  <div class="row" id="coins" role="group" aria-label="Coin on the chart"></div>
+  <canvas id="ch" role="img" aria-label="Four-hour price candles with the breakout range"></canvas>
+  <p class="note">Pinch or scroll to zoom, drag to move, double-tap to reset. Dashed lines: the 20-day range it has to break. Triangles: where practice trades opened. Dots: where they closed.</p>
+ </section>
+ <section><h2>Finished trades</h2><ul id="done"></ul></section>
+ <div class="side">
+  <section><h2>Your three markets</h2><ul id="mk"></ul></section>
+  <section><details><summary>How it trades</summary>
+   <p><b>BREAKOUT.</b> Every 4 hours it checks BTC, ETH and SOL. If the price closes above its highest point of the last 20 days, it bets on a rise. If it closes below the lowest point, it bets on a fall.</p>
+   <p><b>Getting out.</b> Each trade has a stop, a price where it gives up. It also leaves when the price breaks the other side of its 10-day range, or after 30 days.</p>
+   <p><b>Size.</b> A stopped trade is planned to lose about $1.67, or 0.5% of the perps money, fees included. A sudden price jump can make it lose more.</p>
+   <p><b>Brakes.</b> New trades only open 10 AM to 11 PM Central. Two coins moving together count as one bet. It pauses after 4 losses in a row, then trades half size for 10 trades, and stops for the day at 3% down or the week at 6% down.</p>
+   <p><b>Expect losses.</b> These exact rules made about $171 from September 2020 to December 2026, but lost about $26 from March 2024 on. Since then, about 8 of 10 trades lost. It depends on a few big winners that may not come.</p>
+   <p><b>Not included.</b> It can't see news, so it doesn't skip big announcements. Funding, a small fee between traders, is assumed at 0.01% per 8 hours.</p></details></section>
+ </div>
+</main>
+<script>
+'use strict';
+/* ENGINE: works every trade out from public 4-hour candles, so every phone and computer shows the same result and nothing has to stay open */
+const H4=144e5, COINS=['BTC','ETH','SOL'], BANK=1000, POT=BANK/3, RISK=.005, COST=.002, FUND=.0001, MIN_ORDER=15, TZ='America/Chicago';
+const LIVE_FROM=Date.UTC(2026,11,24);         // the practice test began here: Dec 23, 2026, 6 PM Central
+const fmtT=new Intl.DateTimeFormat('en-US',{timeZone:TZ,hour:'numeric',hourCycle:'h23',weekday:'short',year:'numeric',month:'numeric',day:'numeric'});
+function local(t){const p={};for(const x of fmtT.formatToParts(t))p[x.type]=x.value;const dow=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(p.weekday);return{h:+p.hour,day:`${p.year}-${p.month}-${p.day}`,week:Math.floor((Date.UTC(+p.year,p.month-1,+p.day)/864e5-dow))}}
+function prepare(L){                          // L: candles in order. Adds the range and the usual move (ATR)
+  let atr=0; L.forEach((b,i)=>{const q=L[i-1]; if(q){const tr=Math.max(b.h-b.l,Math.abs(b.h-q.c),Math.abs(b.l-q.c));atr=i<15?atr+tr/14:(atr*13+tr)/14}
+    b.atr=atr; b.ret=q?b.c/q.c-1:0; const ext=(n)=>{let h=-Infinity,l=Infinity;for(let j=Math.max(0,i-n);j<i;j++){h=Math.max(h,L[j].h);l=Math.min(l,L[j].l)}return[h,l]};
+    [b.h120,b.l120]=ext(120);[b.h60,b.l60]=ext(60)}); return L;
+}
+function moveTogether(A,B,i,j){               // correlation of the last 30 days
+  let n=0,a=0,b=0,aa=0,bb=0,ab=0;for(let k=0;k<180&&i-k>0&&j-k>0;k++){const x=A[i-k].ret,y=B[j-k].ret;n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y}
+  return (n*ab-a*b)/Math.sqrt((n*aa-a*a)*(n*bb-b*b)||1);
+}
+const result=(p,price,bars)=>p.size*(p.d*(price/p.at-1)-2*COST-p.d*FUND*bars/2);
+function run(C,start,opt={}){
+  const names=Object.keys(C), at={}, open={}, wait={}, done=[], notes=[]; names.forEach(c=>{at[c]=new Map(C[c].map((b,i)=>[b.t,i]))});
+  const times=[...new Set(names.flatMap(c=>C[c].map(b=>b.t)))].sort((a,b)=>a-b); let row=0,rest=0,half=0,day={},week={};
+  const close=(c,p,price,t,why,bars)=>{const gain=result(p,price,bars),k=local(t-1);done.push({...p,c,out:price,end:t,why,gain,r:gain/p.risk$});delete open[c];
+    day[k.day]=(day[k.day]||0)+gain;week[k.week]=(week[k.week]||0)+gain; if(half)half--; if(gain<0){if(++row>=4){rest=t+864e5;half=10;row=0}}else row=0};
+  for(const T of times){
+    for(const c of names){const i=at[c].get(T);if(i===undefined)continue;const b=C[c][i],w=wait[c];
+      if(w){delete wait[c];if(!open[c]){const dist=3*w.atr/b.o;if(dist<=.12){let size=POT*RISK*(half?.5:1)/(dist+2*COST);if(size<MIN_ORDER)size=MIN_ORDER;
+        open[c]={d:w.d,at:b.o,stop:b.o-w.d*3*w.atr,size,risk$:size*(dist+2*COST),t:T,i}}else notes.push({c,t:T,why:'its stop would be more than 12% away'})}}
+      const p=open[c]; if(!p)continue; const bars=i-p.i+1;
+      if(p.d*((p.d>0?b.l:b.h)-p.stop)<=0)close(c,p,i>p.i&&p.d*(b.o-p.stop)<0?b.o:p.stop,b.live?Math.min(T+H4,opt.now||T+H4):T+H4,'Hit its stop',bars);
+      else if(!b.live&&(p.d>0?b.c<b.l60:b.c>b.h60))close(c,p,b.c,T+H4,'Trend broke',bars);
+      else if(!b.live&&T+H4-p.t>=30*864e5)close(c,p,b.c,T+H4,'30 days were up',bars);
+    }
+    for(const c of names){const i=at[c].get(T);if(i===undefined)continue;const b=C[c][i],end=T+H4;if(b.live||i<120||end<=start||open[c])continue;
+      const d=b.c>b.h120?1:b.c<b.l120?-1:0;if(!d)continue;const k=local(end);
+      const taken=[...Object.entries(open).map(([x,p])=>[x,p.d]),...Object.entries(wait).map(([x,w])=>[x,w.d])];
+      const twin=taken.find(([x,dir])=>dir===d&&at[x].has(T)&&moveTogether(C[c],C[x],i,at[x].get(T))>.8);
+      const why=opt.plain?'':opt.allHours||k.h>=10&&k.h<=23?end<rest?'it was pausing after 4 losses in a row':(day[k.day]||0)<=-POT*.03?'it hit the daily loss limit':(week[k.week]||0)<=-POT*.06?'it hit the weekly loss limit':taken.length>=3?'three trades were open':twin?`${twin[0]} was already the same bet`:'':'it was outside your hours';
+      if(why)notes.push({c,t:end,d,why});else wait[c]={d,atr:b.atr};
+    }
+  }
+  return{open,wait,done,notes,rest,half};
+}
+/* END ENGINE */
+
+/* PRICES: Binance's public market data. About 0.3 MB when the page opens, then a tiny check every 30 seconds while you look at it */
+const $=id=>document.getElementById(id), API='https://data-api.binance.vision/api/v3/';
+let C=null, now={}, mode='live', coin='BTC', R=null, loadedAt=0, seen=0, busy=false;
+async function get(path){const c=new AbortController(),k=setTimeout(()=>c.abort(),15000);try{const r=await fetch(API+path,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('prices '+r.status);return await r.json()}finally{clearTimeout(k)}}
+async function candles(c){                    // the last 1,000 candles, and older pages once the test is longer than that
+  const first=Math.min(Date.now()-1000*H4,LIVE_FROM-200*H4); let L=[],from=first;
+  for(;;){const j=await get(`klines?symbol=${c}USDT&interval=4h&limit=1000&startTime=${from}`);for(const k of j)L.push({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],live:k[6]>=Date.now()});if(j.length<1000)break;from=j[j.length-1][0]+1}
+  if(L.length<300)throw Error('not enough history'); return prepare(L);
+}
+async function load(){
+  if(busy)return;busy=true;
+  try{const got=await Promise.all(COINS.map(candles));C={};COINS.forEach((c,i)=>{C[c]=got[i];now[c]=got[i][got[i].length-1].c});loadedAt=seen=Date.now();work()}
+  catch(e){console.warn('Loading prices:',e.message)}finally{busy=false;net()}
+}
+async function tick(){
+  if(document.hidden)return; if(!C||Math.floor(Date.now()/H4)!==Math.floor(loadedAt/H4)){await load();return}
+  try{const j=await get('ticker/price?symbols='+encodeURIComponent(JSON.stringify(COINS.map(c=>c+'USDT'))));
+    for(const x of j){const c=x.symbol.slice(0,-4),b=C[c][C[c].length-1];now[c]=+x.price;if(b.live){b.c=now[c];b.h=Math.max(b.h,b.c);b.l=Math.min(b.l,b.c)}}seen=Date.now();work()}
+  catch(e){console.warn('Checking prices:',e.message)}net();
+}
+function net(){const old=Date.now()-seen,bad=!C||old>9e4;$('net').className=bad?'bad':'';$('net').textContent=!C?(busy?'Loading real prices':'Can\u2019t reach the prices, trying again'):bad?`Prices are ${Math.round(old/6e4)} min old, trying again`:'Real prices, live'}
+const pastFrom=()=>C.BTC[0].t+200*H4;
+function work(){R=run(C,mode==='live'?LIVE_FROM:pastFrom(),{now:Date.now()});draw()}
+
+/* PAGE */
+const num=(x,d=2)=>x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}), money=(x,s)=>(x<0?'\u2212':s?'+':'')+'$'+num(Math.abs(x)), pct=x=>(x<0?'\u2212':'+')+num(Math.abs(x*100))+'%';
+const when=t=>new Date(t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}), el=(t,x,c)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e};
+const line=(a,b,x,y,tone)=>{const li=el('li'),l=el('div'),r=el('div');l.append(el('div',a),el('div',b,'dim'));r.append(el('div',x,tone),el('div',y,'dim'));li.append(l,r);return li}, empty=t=>{const li=el('li');li.append(el('div',t,'dim'));return li}, tone=x=>x<0?'down':x>0?'up':'';
+const barsOf=(p,c)=>C[c].length-p.i, openGain=(c,p)=>result(p,now[c],barsOf(p,c)), side=d=>d>0?'Betting on a rise':'Betting on a fall';
+function draw(){
+  const O=Object.entries(R.open), closed=R.done.reduce((a,d)=>a+d.gain,0), float=O.reduce((a,[c,p])=>a+openGain(c,p),0), total=BANK+closed+float, won=R.done.filter(d=>d.gain>0).length, atRisk=O.reduce((a,[c,p])=>a+Math.max(0,-result(p,p.stop,barsOf(p,c))),0);
+  $('who').textContent=mode==='live'?`Balance. Practice began ${when(LIVE_FROM)}`:`If it had started ${new Date(pastFrom()).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}`;
+  $('bal').textContent=money(total);
+  $('nums').replaceChildren(...[['Result so far',money(total-BANK,true),tone(total-BANK)],['Finished trades',R.done.length],['Won / lost',`${won} / ${R.done.length-won}`],['Could still lose now',money(atRisk)]].map(([a,b,c])=>{const d=el('div');d.append(el('b',b,c),el('span',a));return d}));
+  $('say').textContent=mode==='live'?(R.done.length+O.length?'Every trade is worked out from real prices, so it keeps going while this page is closed.':'No trades yet. That\u2019s normal: expect only a few a month. It keeps going while this page is closed.'):'Same rules on the last few months of real prices. This is what they would have done, not a promise.';
+  $('open').replaceChildren(...(O.length?O.map(([c,p])=>{const g=openGain(c,p);return line(`${c}: ${side(p.d).toLowerCase()}`,`$${num(p.size)} from $${num(p.at)}. Stop at $${num(p.stop)}`,money(g,true),pct(p.d*(now[c]/p.at-1)),tone(g))}):[empty('None right now.')]));
+  $('scope').replaceChildren(...COINS.map(c=>{const L=C[c],b=L[L.length-1],up=b.h120/now[c]-1,dn=1-b.l120/now[c];return line(`${c} $${num(now[c])}`,R.open[c]?'Already in a trade':`Rise above $${num(b.h120)} or fall below $${num(b.l120)}`,R.open[c]?'':up<=0||dn<=0?'Breaking out':`${num(Math.min(up,dn)*100)}% away`,R.open[c]?'':up<=0||dn<=0?'must hold to the close':up<dn?'closest: up':'closest: down')}));
+  const n=(Math.floor(Date.now()/H4)+1)*H4, last=R.notes[R.notes.length-1];
+  $('next').textContent=`Next check: ${when(n)}.`+(R.rest>Date.now()?` Pausing until ${when(R.rest)} after 4 losses in a row.`:'')+(last?` Last skipped signal: ${last.c}, ${when(last.t)}, because ${last.why}.`:'');
+  $('done').replaceChildren(...(R.done.length?R.done.slice(-25).reverse().map(d=>line(`${d.c}: ${d.d>0?'bet on a rise':'bet on a fall'}`,`${when(d.end)}. ${d.why}`,money(d.gain,true),`$${num(d.at)} \u2192 $${num(d.out)}`,tone(d.gain))):[empty('Finished trades will show up here.')]));
+  const days=Math.max(0,Math.floor((Date.now()-LIVE_FROM)/864e5));
+  $('mk').replaceChildren(line('Perps (BTC, ETH, SOL)','BREAKOUT, practicing now',money(POT),'practice money'),line('Memecoins','SECOND WIND, not built yet',money(POT),`day ${Math.min(days,14)} of 14`),line('Polymarket','PRICE GAP, not built yet',money(POT),'waits its turn'));
+  equity(); chart();
+}
+function pen(id){const c=$(id),W=c.clientWidth,H=c.clientHeight,r=Math.min(devicePixelRatio||1,2);if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);g.font='500 11px ui-monospace,Consolas,monospace';g.textBaseline='middle';return{g,W,H}}
+function equity(){
+  const {g,W,H}=pen('eq'),P=[0];R.done.forEach(d=>P.push(P[P.length-1]+d.gain));const lo=Math.min(...P,-1),hi=Math.max(...P,1),y=v=>H-6-(v-lo)/(hi-lo)*(H-12),x=i=>4+(P.length<2?0:i/(P.length-1))*(W-8);
+  g.strokeStyle='#2a313b';g.setLineDash([4,4]);g.beginPath();g.moveTo(0,y(0));g.lineTo(W,y(0));g.stroke();g.setLineDash([]);
+  g.strokeStyle='#e8ebef';g.lineWidth=1.5;g.beginPath();P.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));g.stroke();
+  R.done.forEach((d,i)=>{g.fillStyle=d.gain>0?'#2fcf94':'#ff5f6d';g.beginPath();g.arc(x(i+1),y(P[i+1]),2.6,0,7);g.fill()});
+}
+const V={n:120,end:0};                        // chart view: candles shown, and how many are hidden on the right
+function chart(){
+  if(!C||!R)return;const {g,W,H}=pen('ch'),L=C[coin],ax=74,ft=20,n=V.n=Math.max(20,Math.min(L.length-1,V.n));V.end=Math.max(0,Math.min(L.length-n,V.end));
+  const b0=L.length-V.end-n,i0=Math.max(0,Math.floor(b0)),i1=Math.min(L.length,Math.ceil(b0+n)),w=(W-ax)/n,S=L.slice(i0,i1),last=L[L.length-1],p=R.open[coin];
+  let lo=Math.min(...S.map(b=>b.l)),hi=Math.max(...S.map(b=>b.h));if(V.end<1){lo=Math.min(lo,last.l120);hi=Math.max(hi,last.h120);if(p){lo=Math.min(lo,p.stop);hi=Math.max(hi,p.stop)}}const pad=(hi-lo)*.05;lo-=pad;hi+=pad;
+  const y=v=>4+(hi-v)/(hi-lo)*(H-ft-8),x=i=>(i-b0+.5)*w,dp=hi>1000?0:2;
+  g.fillStyle='#8b95a3';g.strokeStyle='#171b22';g.lineWidth=1;for(let k=0;k<5;k++){const v=lo+(hi-lo)*(k+.5)/5;g.beginPath();g.moveTo(0,y(v));g.lineTo(W-ax,y(v));g.stroke();g.fillText('$'+num(v,dp),W-ax+8,y(v))}
+  const step=Math.ceil(90/w/6)*6;for(let i=i0;i<i1;i++)if(i%step===0){const X=x(i);if(X>20&&X<W-ax-24)g.fillText(new Date(L[i].t).toLocaleDateString([],{month:'short',day:'numeric'}),X-18,H-8)}
+  g.save();g.beginPath();g.rect(0,0,W-ax,H-ft);g.clip();
+  for(let i=i0;i<i1;i++){const b=L[i],X=x(i);g.fillStyle=g.strokeStyle=b.c>=b.o?'#2fcf94':'#ff5f6d';g.beginPath();g.moveTo(X,y(b.h));g.lineTo(X,y(b.l));g.stroke();const a=y(Math.max(b.o,b.c)),z=y(Math.min(b.o,b.c));g.fillRect(X-w*.35,a,Math.max(1,w*.7),Math.max(1,z-a))}
+  const dash=(v,c,t)=>{g.strokeStyle=g.fillStyle=c;g.setLineDash([5,5]);g.beginPath();g.moveTo(0,y(v));g.lineTo(W-ax,y(v));g.stroke();g.setLineDash([]);g.fillText(t,6,y(v)-8)};
+  if(V.end<1){dash(last.h120,'#8b95a3','20-day high');dash(last.l120,'#8b95a3','20-day low');if(p){dash(p.at,'#e8ebef','Trade opened');dash(p.stop,'#d97757','Stop')}}
+  const at=t=>(t-L[0].t)/H4;for(const d of [...R.done.filter(d=>d.c===coin),...(p?[p]:[])]){const X=x(at(d.t)),Y=y(d.at),s=d.d;g.fillStyle='#e8ebef';g.beginPath();g.moveTo(X,Y);g.lineTo(X-6,Y+s*11);g.lineTo(X+6,Y+s*11);g.fill();if(d.end){g.fillStyle=d.gain>0?'#2fcf94':'#ff5f6d';g.strokeStyle='#e8ebef';g.beginPath();g.arc(x(at(d.end-1)),y(d.out),4,0,7);g.fill();g.stroke()}}
+  g.restore();
+}
+/* ZOOM */
+const F=new Map();let tap=0,moved=0;const cw=()=>$('ch').clientWidth-74;
+function zoom(px,by){const n=Math.max(20,Math.min(C[coin].length-1,V.n*by)),k=1-Math.max(0,Math.min(1,px/cw()));V.end+=(V.n-n)*k;V.n=n;chart()}
+const px=e=>e.clientX-$('ch').getBoundingClientRect().left, gap=()=>{const[a,b]=[...F.values()];return Math.max(8,Math.abs(a-b))}, mid=()=>[...F.values()].reduce((a,b)=>a+b,0)/F.size;
+$('ch').onwheel=e=>{if(!C)return;e.preventDefault();zoom(px(e),Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*.004))};
+$('ch').onpointerdown=e=>{if(!F.size)moved=0;F.set(e.pointerId,px(e));$('ch').setPointerCapture(e.pointerId)};
+$('ch').onpointermove=e=>{if(!C||!F.has(e.pointerId))return;const m=mid(),g=F.size===2?gap():0;moved+=Math.abs(px(e)-F.get(e.pointerId));F.set(e.pointerId,px(e));V.end+=(mid()-m)/cw()*V.n;if(g)zoom(mid(),g/gap());else chart()};
+$('ch').onpointerup=e=>{if(F.size===1&&moved<8){const t=performance.now();if(t-tap<350){V.n=120;V.end=0;tap=0;chart()}else tap=t}if(F.size>1)moved=99;F.delete(e.pointerId)};
+$('ch').onpointercancel=e=>F.delete(e.pointerId);
+const pick=()=>{$('coins').replaceChildren(...COINS.map(c=>{const b=el('button',c);b.setAttribute('aria-pressed',c===coin);b.onclick=()=>{coin=c;pick();chart()};return b}))};
+const show=m=>{mode=m;$('mLive').setAttribute('aria-pressed',m==='live');$('mPast').setAttribute('aria-pressed',m==='past');if(C)work()};
+$('mLive').onclick=()=>show('live');$('mPast').onclick=()=>show('past');
+pick();load();setInterval(tick,30000);setInterval(net,5000);addEventListener('resize',()=>{if(C)draw()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+</script></body></html>
